@@ -14,6 +14,7 @@ include(joinpath(ROOT, "core", "sequences.jl"))
 include(joinpath(ROOT, "core", "bandwidth.jl"))
 include(joinpath(ROOT, "core", "sweep.jl"))
 include(joinpath(ROOT, "core", "io_utils.jl"))
+include(joinpath(ROOT, "core", "array_metadata_io.jl"))
 
 using .TransitionTracking: EdgeTrack, predict_edges, update_tracks!, predicted_exclusions
 using .BoundaryCoverage: plan_grid, baseline_point_count
@@ -306,6 +307,7 @@ function run_search(cfg::Dict{Symbol,Any}; config_path="")
     ctx = make_context(cfg)
     mkpath(String(cfg[:output_root]))
     run_root = create_run_root(String(cfg[:output_root]), String(cfg[:run_name]))
+    write_array_metadata(run_root, cfg)
     pointer = String(cfg[:run_root_pointer_file])
     mkpath(dirname(pointer))
     open(pointer, "w") do io
