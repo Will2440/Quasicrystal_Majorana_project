@@ -1,0 +1,1 @@
+rho=1.5, Silver ratio.

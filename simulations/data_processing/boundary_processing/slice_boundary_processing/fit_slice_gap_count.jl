@@ -91,26 +91,26 @@ function fit_exponential(x::Vector{Float64}, y::Vector{Float64})
     return model, coefficients, exponent, x_min, x_range
 end
 
-function fit_curve(x::Vector{Float64}, y::Vector{Float64}, fit_type::String, poly_order::Union{Nothing,Int})
+function fit_curve(x::Vector{Float64}, y::Vector{Float64}, fit_type::String, poly_order::Union{Nothing,Int}, axis_label::String)
     if fit_type == "lin"
         length(y) >= 2 || error("Linear fit requires at least 2 included points")
         model, coefficients, center, scale = fit_polynomial(x, y, 1)
         intercept = coefficients[1] - coefficients[2] * center / scale
         slope = coefficients[2] / scale
-        equation = format_polynomial_equation([intercept, slope], "ρ")
+        equation = format_polynomial_equation([intercept, slope], axis_label)
         return model, "Linear fit", equation
     elseif fit_type == "exp"
         model, coefficients, exponent, x_min, x_range = fit_exponential(x, y)
         offset = coefficients[2]
         offset_text = offset < 0 ? " - $(format_number(abs(offset)))" : " + $(format_number(offset))"
-        equation = "y = $(format_number(coefficients[1])) exp($(format_number(exponent))z)$offset_text\nz = (ρ - $(format_number(x_min))) / $(format_number(x_range))"
+        equation = "y = $(format_number(coefficients[1])) exp($(format_number(exponent))z)$offset_text\nz = ($axis_label - $(format_number(x_min))) / $(format_number(x_range))"
         return model, "Exponential fit", equation
     elseif fit_type == "poly"
         poly_order === nothing && error("Polynomial fit requires an order, for example: poly 2")
         length(y) >= poly_order + 1 || error("Polynomial order $poly_order requires at least $(poly_order + 1) included points")
         model, coefficients, center, scale = fit_polynomial(x, y, poly_order)
         equation = format_polynomial_equation(coefficients, "z") *
-            "\nz = (ρ - $(format_number(center))) / $(format_number(scale))"
+            "\nz = ($axis_label - $(format_number(center))) / $(format_number(scale))"
         return model, "Polynomial fit (order $poly_order)", equation
     end
     error("Unknown fit type '$fit_type'; choose lin, exp, or poly")
@@ -168,18 +168,21 @@ function main()
     normalise && half_norm && error("Choose either normalise=true or half_norm=true, not both")
 
     summary = load_slice_summary(run_dir)
+    axis = sweep_axis(summary)
+    axis_label = axis == :Delta ? "Δ" : "ρ"
     gap_counts = trivial_gap_counts(summary)
     included = findall(<=(max_gap_count), gap_counts)
     isempty(included) && error("No data points have trivial gap count <= $max_gap_count")
     step_edges = leading_step_edge_indices(gap_counts)
     fit_indices = filter(index -> gap_counts[index] <= max_gap_count, step_edges)
     isempty(fit_indices) && error("No step-edge points have trivial gap count <= $max_gap_count")
-    x_fit = Float64.(summary.rho[fit_indices])
+    x_values = Float64.(summary[!, axis])
+    x_fit = x_values[fit_indices]
     normalisation_scale = normalise ? max(maximum(gap_counts), 1) :
         half_norm ? 2 * max(maximum(gap_counts), 1) : 1
     plotted_counts = Float64.(gap_counts) ./ normalisation_scale
     y_fit = plotted_counts[fit_indices]
-    model, fit_label, equation = fit_curve(x_fit, y_fit, fit_type, poly_order)
+    model, fit_label, equation = fit_curve(x_fit, y_fit, fit_type, poly_order, axis_label)
     x_curve = collect(range(minimum(x_fit), maximum(x_fit); length=400))
     y_curve = model(x_curve)
     plotted_gap_counts = plot_excluded ? plotted_counts : plotted_counts[included]
@@ -193,7 +196,7 @@ function main()
         half_norm ? "Half-normalised trivial gap count" : "Trivial gap count"
 
     plot_data = plot(
-        xlabel="ρ = t₂/t₁",
+        xlabel=axis == :Delta ? "Δ" : "ρ = t₂/t₁",
         ylabel=y_label,
         title="Trivial gap count fit (included count ≤ $max_gap_count)",
         legend=:outerright,
@@ -205,12 +208,12 @@ function main()
     )
     excluded = setdiff(1:length(gap_counts), included)
     if plot_excluded && !isempty(excluded)
-        scatter!(plot_data, summary.rho[excluded], plotted_counts[excluded];
+        scatter!(plot_data, x_values[excluded], plotted_counts[excluded];
             label="Excluded points", color=:gray, alpha=0.55, markersize=4)
     end
     other_included = setdiff(included, fit_indices)
     if !isempty(other_included)
-        scatter!(plot_data, summary.rho[other_included], plotted_counts[other_included];
+        scatter!(plot_data, x_values[other_included], plotted_counts[other_included];
             label="Other included points", color=:darkgreen, markersize=4)
     end
     scatter!(plot_data, x_fit, y_fit; label="Step-edge fit points", color=:orange, markersize=6, markerstrokecolor=:black)

@@ -92,7 +92,7 @@ t_combinations = ParamCombGen.t_ranges_combs(t_ranges)
 mu_range = collect(range(0.0, 3.0, length=1201))
 
 ## Delta Range (even single value must be a vector type)
-Delta_range = collect(range(0.01, 0.1, 10))
+Delta_range = collect(logrange(0.01, 0.5, 10)) #collect(range(0.01, 0.1, 10))
 
 
 ## Sequence Chunking (use this to generate sequence samples which can be compared)

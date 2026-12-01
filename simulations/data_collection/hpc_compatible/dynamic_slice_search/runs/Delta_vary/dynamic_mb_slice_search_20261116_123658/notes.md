@@ -1,0 +1,1 @@
+generally incomplete, algo ran out of point evaluation headroom before converging on all N_gap steps

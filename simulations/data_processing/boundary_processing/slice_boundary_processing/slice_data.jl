@@ -4,7 +4,7 @@ using CSV
 using DataFrames
 
 export load_transitions, load_slice_summary, load_samples, available_slices, sweep_axis,
-       trivial_gap_counts, leading_step_edge_indices
+    load_exclusions, trivial_gap_counts, leading_step_edge_indices
 
 function sweep_axis(summary)
     :sweep_parameter in propertynames(summary) || return :rho
@@ -27,9 +27,12 @@ function load_transitions(run_dir::AbstractString)
     path = joinpath(require_run_dir(run_dir), "transition_boundaries.csv")
     isfile(path) || error("Transition data not found: $path")
     df = CSV.read(path, DataFrame)
+    if !(:slice_index in propertynames(df)) && :sequence_index in propertynames(df)
+        rename!(df, :sequence_index => :slice_index)
+    end
     required = (:slice_index, :rho, :track_id, :mu, :mu_lo, :mu_hi, :phase_lo, :phase_hi)
     all(name -> name in propertynames(df), required) || error("Unexpected transition table columns in $path")
-    sort!(df, [:rho, :mu])
+    sort!(df, [:slice_index, :mu])
     return df
 end
 
@@ -37,9 +40,12 @@ function load_slice_summary(run_dir::AbstractString)
     path = joinpath(require_run_dir(run_dir), "slice_summary.csv")
     isfile(path) || error("Slice summary not found: $path")
     df = CSV.read(path, DataFrame)
+    if !(:slice_index in propertynames(df)) && :sequence_index in propertynames(df)
+        rename!(df, :sequence_index => :slice_index)
+    end
     required = (:slice_index, :rho, :gap_count, :n_points)
     all(name -> name in propertynames(df), required) || error("Unexpected slice summary columns in $path")
-    sort!(df, [:rho])
+    sort!(df, :slice_index)
     return df
 end
 
@@ -73,12 +79,25 @@ end
 function available_slices(run_dir::AbstractString)
     slices_dir = joinpath(require_run_dir(run_dir), "slices")
     isdir(slices_dir) || error("Slices directory not found: $slices_dir")
+    summary_path = joinpath(require_run_dir(run_dir), "slice_summary.csv")
+    execution_to_sequence = Dict{Int,Int}()
+    if isfile(summary_path)
+        summary = CSV.read(summary_path, DataFrame)
+        if :execution_id in propertynames(summary) && :sequence_index in propertynames(summary)
+            execution_to_sequence = Dict(Int(row.execution_id) => Int(row.sequence_index) for row in eachrow(summary))
+        end
+    end
     found = Tuple{Int,String}[]
     for path in readdir(slices_dir; join=true)
         isdir(path) || continue
         matched = match(r"^slice_(\d+)$", basename(path))
         matched === nothing && continue
-        push!(found, (parse(Int, matched.captures[1]), path))
+        folder_index = parse(Int, matched.captures[1])
+        if isempty(execution_to_sequence)
+            push!(found, (folder_index, path))
+        elseif haskey(execution_to_sequence, folder_index)
+            push!(found, (execution_to_sequence[folder_index], path))
+        end
     end
     sort!(found; by=first)
     return found
@@ -101,6 +120,23 @@ function load_samples(run_dir::AbstractString; max_slice_index::Union{Nothing,In
         slice_index=Int[], rho=Float64[], Delta=Float64[], mu=Float64[], u=Float64[],
         phase_label=Int[], topo_fraction=Float64[], gap_min=Float64[])
     return vcat(frames...; cols=:union)
+end
+
+function load_exclusions(run_dir::AbstractString)
+    summaries = load_slice_summary(run_dir)
+    axis = sweep_axis(summaries)
+    values_by_slice = Dict(Int(row.slice_index) => Float64(row[axis]) for row in eachrow(summaries))
+    rows = NamedTuple[]
+    for (slice_index, path) in available_slices(run_dir)
+        exclusions_path = joinpath(path, "excluded_intervals.csv")
+        isfile(exclusions_path) || continue
+        frame = CSV.read(exclusions_path, DataFrame)
+        for row in eachrow(frame)
+            push!(rows, (slice_index=slice_index, sweep_value=values_by_slice[slice_index],
+                mu_lo=Float64(row.mu_lo), mu_hi=Float64(row.mu_hi)))
+        end
+    end
+    return isempty(rows) ? DataFrame(slice_index=Int[], sweep_value=Float64[], mu_lo=Float64[], mu_hi=Float64[]) : DataFrame(rows)
 end
 
 end # module

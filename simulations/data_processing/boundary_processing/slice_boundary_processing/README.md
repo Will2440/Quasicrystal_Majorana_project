@@ -19,7 +19,7 @@ Reads `transition_boundaries.csv`, joins each transition to its slice gap count,
 julia plot_slice_boundary.jl <run_directory> [--save output.png] [--points]
 ```
 
-Plots refined transition positions and their mu bracket widths against the sweep parameter (rho or Delta), connects tracked boundaries, and shows the trivial-interval count in an aligned panel. `--points` overlays all evaluated phase labels. Legacy files without a sweep parameter are treated as rho sweeps.
+Plots refined transition positions and their mu bracket widths against the sweep parameter (rho or Delta), connects tracked boundaries, and shows the trivial-interval count in an aligned panel. Delta sweeps also produce a second boundary figure with a base-10 logarithmic Delta axis (`log10`), a trivial-gap-count versus `1/Delta` figure, and a log-log gap-count versus Delta figure with base-10 scales on both axes. The log-log figure fits a straight line in log space for positive-count points with `Delta > 10^-2.5`, greys out positive-count points excluded from the fit, and lists the fit equation and R-squared in the legend. Zero gap counts cannot be plotted logarithmically and are omitted; their number appears in the title. Logarithmic plots require positive Delta. When `--save output.png` is used, the additional figures are saved as `output_log.png`, `output_inverse_delta.png`, and `output_loglog.png` alongside the linear-axis figure. `--points` overlays all evaluated phase labels. Legacy files without a sweep parameter are treated as rho sweeps.
 
 ### Plot algorithm progression
 
@@ -46,6 +46,21 @@ julia plot_gap_plateaus.jl <run_directory> [max_gap_index]
 Defaults to the first 20 gap births and stops at the first decrease in adjusted trivial gap count. It writes mirrored boundary and gap-plateau CSV/plot outputs. Adjacent phase-transition boundaries identify bounded trivial intervals; intervals are matched between rho slices so births are indexed in rho order. Each gap's rho plateau width is the observed span of rho samples at that count level. Gap centers and their mirrored partners are ranked by μ and assigned normalized y values.
 
 Each rho slice is normalized independently by its own outermost absolute boundary μ, so mirrored boundary rows span ±1 at every rho. The normalized transition CSV contains normalized positions, brackets, and the per-slice scale. The plateau CSV includes `mu_center_normalised` and the onset-slice `mu_normalisation_scale`; `gap_plateau_normalised_mu_overview.png` plots centers normalized using their onset slice's scale and ranks them by normalized μ.
+
+### Plot gap centres for a fixed-rho Delta-sweep array
+
+```bash
+julia plot_delta_gap_plateaus.jl <array_dataset_directory> [--rho all|VALUE] [--max-gap-index N]
+```
+
+Processes fixed-rho Delta-sweep task directories in an array dataset. `--rho VALUE` selects one rho; `--rho all` (the default) writes one plot and CSV per rho. The plots and CSVs are saved under `<array_dataset_directory>/staircase/`. Gap births are tracked in saved slice order through the leading segment where the bounded trivial-interval count does not decrease; incomplete tasks with no bounded gap births are skipped. The plotted μ′ centres are normalized by the outermost absolute transition μ at each birth Δ and assigned a 0-1 rank ordered by normalized μ′. The default is the first 20 gap births per rho.
+
+For example, process every fixed-rho run or just rho=2.5:
+
+```bash
+julia plot_delta_gap_plateaus.jl <array_dataset_directory> --rho all
+julia plot_delta_gap_plateaus.jl <array_dataset_directory> --rho 2.5
+```
 
 ## Input layout
 

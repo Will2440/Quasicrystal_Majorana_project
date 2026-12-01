@@ -13,6 +13,88 @@ These scripts extract and visualize the topological phase boundary from the adap
 
 Slice-based search outputs have their own readers and plots in [`slice_boundary_processing/README.md`](slice_boundary_processing/README.md).
 
+### Generate BdG DOS and IDOS data
+
+`generate_bdg_dos_idos.jl` loads the selected sequence from BSON, builds the BdG Hamiltonian using `boundary_search/core/physics.jl`, and writes separate Lorentzian-broadened DOS and integrated DOS CSVs. Defaults are `N=[1000]`, `t_n=[1.0,1.5]`, `Delta=[0.0]`, `mu=[0.0]`, and `eta=0.01`. The full `2N` BdG spectrum is counted once; DOS and IDOS are normalized per lattice site, so the IDOS approaches 2 states/site across the full energy axis. The IDOS is evaluated as the analytic cumulative integral of the same Lorentzian kernels used for the DOS.
+`generate_bdg_dos_idos.jl` loads the selected sequence from BSON, builds the BdG Hamiltonian using `boundary_search/core/physics.jl`, and writes separate Lorentzian-broadened DOS and integrated DOS CSVs and PNG plots, plus the sorted raw BdG spectrum CSV. Defaults are `Ns=[1000]`, `t_n=[1.0,1.5]`, `Delta=[0.0]`, `mu=[0.0]`, and `eta=0.01`. The full `2N` BdG spectrum is counted once; DOS and IDOS are normalized per lattice site, so the IDOS approaches 2 states/site across the full energy axis. The IDOS is evaluated as the analytic cumulative integral of the same Lorentzian kernels used for the DOS.
+`generate_bdg_dos_idos.jl` loads the selected sequence from BSON, builds the BdG Hamiltonian using `boundary_search/core/physics.jl`, and writes separate Lorentzian-broadened DOS and integrated DOS CSVs and PNG plots, plus the sorted raw BdG spectrum CSV. Defaults are `Ns=[1000]`, `t_n=[1.0,1.5]`, `Delta=[0.0]`, `mu=[0.0]`, and `eta=0.01`. The full `2N` BdG spectrum is counted once; DOS and IDOS are normalized per lattice site, so the IDOS approaches 2 states/site across the full energy axis. The IDOS is evaluated as the analytic cumulative integral of the same Lorentzian kernels used for the DOS.
+
+The boundary-search project manifest is pinned to Julia 1.10.3. With that Julia version, run:
+
+```bash
+julia --project=simulations/data_collection/hpc_compatible/boundary_search simulations/data_processing/boundary_processing/generate_bdg_dos_idos.jl
+```
+
+The sequence file defaults to the 10,000-site literal sequence used by the boundary-search configuration. The output defaults to `simulations/results/dos_idos/`; each parameter combination gets separate `dos_*.csv` and `idos_*.csv` files. Override sweep values with comma-separated lists, and the energy grid and broadening with options such as:
+The sequence file defaults to the 10,000-site literal sequence used by the boundary-search configuration. The output defaults to `simulations/results/dos_idos/`; each parameter combination gets separate `dos_*.csv`, `idos_*.csv`, `spectrum_*.csv`, `dos_*.png`, and `idos_*.png` files. Override sweep values with comma-separated lists, and the energy grid and broadening with options such as:
+
+```bash
+julia simulations/data_processing/boundary_processing/generate_bdg_dos_idos.jl --Ns 500,1000 --t-ns 1.0,1.5 --Deltas 0.0,0.05 --mus 0.0,0.2 --eta 0.01 --n-energy 4001
+```
+
+### Analyze and plot IDOS gap labels
+
+`analyze_bdg_idos_gaps.jl` reads a generated IDOS CSV and its matching DOS CSV, identifies internal low-DOS windows as broadened IDOS plateaus, and assigns the nearest bounded `p + q*phi` label to each plateau. Because Lorentzian broadening prevents perfectly flat plateaus, `--dos-threshold` and `--min-gap-width` control the window selection. Edge tails are excluded. The gap-label CSV records every detected window and its label residual; the annotated IDOS PNG draws dashed lines only for labels within the configured tolerance. The theorem coordinate is normalized to 0–1 (`IDOS/2`), while the figure uses states/site (0–2), so displayed label heights are `2*(p + q*phi)`.
+
+```bash
+julia simulations/data_processing/boundary_processing/analyze_bdg_idos_gaps.jl simulations/results/dos_idos/idos_N1000_t11_t21p5_Delta0_mu0_eta0p01_seq1_slope0p61803398875_phason0p61803398875.csv
+```
+
+Defaults are `--dos-threshold 0.01`, `--min-gap-width 0.02`, `--p-max 20`, `--q-max 20`, and label tolerance `1.5/N_sites`. Use `--dos-file PATH` if the paired DOS CSV does not follow the generated naming convention. The thresholds and label search bounds are configurable, for example:
+
+```bash
+julia simulations/data_processing/boundary_processing/analyze_bdg_idos_gaps.jl <idos.csv> --dos-threshold 0.05 --min-gap-width 0.01 --p-max 30 --q-max 30 --tie-tolerance 0.002
+```
+
+### Compare array gap staircases with normalized IDOS
+
+`plot_rho_staircase_idos.jl` reads the existing `staircase/gap_centres/rho_*_gap_centres.csv` files (and falls back to CSVs directly under `staircase/` for older datasets), computes the BdG DOS/IDOS at `N=1000`, `t1=1`, `t2=rho`, `Delta=0`, and `mu=0`, and writes a normalized IDOS CSV, gap-label CSV, side-by-side figure, and overlay figure for each available rho. Energy is normalized by `Emax = maximum(abs, eigenvalues)` to span `[-1,1]`; IDOS is divided by two to span `[0,1]`. The staircase uses normalized gap centre and normalized rank on those same axis ranges. The overlay aligns normalized coordinates for comparison; energy/gap-centre and IDOS/rank remain distinct quantities.
+
+For up to ten concurrent diagonalizations, start Julia with ten threads. The default output is `<dataset>/staircase/idos_comparison/`; rho values without an existing staircase file are skipped.
+
+```bash
+julia --threads 10 --project=simulations/data_collection/hpc_compatible/boundary_search \
+   simulations/data_processing/boundary_processing/plot_rho_staircase_idos.jl \
+   "/Volumes/External Drive/Quasicrystal_Majorana_Project/old/INCOMPLETE_boundary_search_array_26-11-29-18-40-32_20504685" \
+   --eta 0.001
+```
+
+Defaults are `--eta 0.001`, `--n-energy 4001`, `--workers 10`, `--dos-threshold 0.02`, and `--min-gap-width 0.02`. The DOS threshold and minimum width determine candidate broadened plateaus; label lines are drawn only when the nearest `p + q*phi` approximation is within `1.5/N_sites` unless overridden with `--tie-tolerance`. Use `--rho VALUE` for one rho, `--output-dir PATH` to change the output location, or `--help` to list options. `--plot-only` loads the existing normalized IDOS and label CSVs and redraws figures without diagonalizing Hamiltonians.
+
+The staircase panel retains the original gap number and symmetry annotations. Each point also gets a horizontal bar showing the gap's latest measured transition-boundary width in μ, scaled by that gap's original birth-boundary normalization so it shares the normalized horizontal axis. The script exports `<stem>_gap_width_history.csv`, `<stem>_final_gap_widths.csv`, `<stem>_staircase_with_widths.csv`, and `<stem>_gap_width_vs_delta.png`; widths come from paired phase transitions and their trends across Delta, not from the broadened DOS.
+
+After processing all rho values, the script matches staircase gap rank `n` to accepted IDOS labels with `|q| = n`, retaining only the positive normalized-y half (`normalised_gap_rank > 0.5` and `idos_normalized > 0.5`) to avoid double-counting symmetric partners. It writes `gap_idos_vertical_discrepancy.csv` with both y coordinates, the absolute difference, and `log10(|Δy|)`, plus `gap_idos_log10_discrepancy.png`, a rho-connected line plot with one series for each matched `|rank| = |q|`. Smaller values mean smaller vertical disagreement. This runs in `--plot-only` mode using the cached IDOS and labels.
+
+### Boundary-search array dataset
+
+Run `process_boundary_array.jl` to make the standard Delta-sweep boundary, log-Delta, inverse-Delta, and log-log plots in every task directory, then combine the observed `N_gaps` values into a discrete rho-Delta plot and CSV. The default dataset is the array batch `boundary_search_array20272693_26-11-20-13-58-16` under `simulations/data_collection/hpc_compatible/boundary_search/runs/`.
+
+The script also saves one `N_gaps` versus `Delta` SVG per rho value under `<dataset_directory>/plots/N_gaps_vs_Delta_by_rho/`. These plots use `log_y_axis` for Delta and `log_z_axis` for the `N_gaps` y-axis; logarithmic `N_gaps` plots require positive counts. Markers at resolved or pending onset-bracket endpoints are colored blue or orange, respectively; other measured samples are gray. These labels describe bracket resolution status, not whether the full sample itself is resolved or pending.
+
+```bash
+julia simulations/data_processing/boundary_processing/process_boundary_array.jl
+```
+
+Pass a different dataset directory to process another batch. The aggregate plot has rho on the horizontal axis and Delta on the vertical axis; its `N_gaps` colors are piecewise constant between observations and it does not extrapolate beyond each run's observed Delta range. The default scales are linear rho and logarithmic Delta. Each run also writes three companion SVGs: `_homogeneous.svg` uses a categorical nearest-sample raster to avoid thin seams between same-count regions, `_data_points.svg` overlays red markers at every measured rho-Delta pair, and `_gap_boundaries.svg` draws red interfaces wherever neighboring raster cells have different gap counts. The raster variants preserve each rho column's measured Delta extent. Supply optional `log_x_axis` and `log_y_axis` values (`log` or `lin`) to choose the rho and Delta scales independently, followed by optional `log_z_axis` and `n_slopes` values:
+
+```bash
+julia simulations/data_processing/boundary_processing/process_boundary_array.jl <dataset_directory> log lin log 3
+```
+
+Axis values are `log` or `lin`; `n_slopes` is a positive integer and defaults to 5. Slope overlays are disabled unless you explicitly provide `n_slopes`, `--log-base`, `--log-input` (or its legacy alias `--basis`), or `--harmonic-scale`. Use `--no-lines` to suppress the slope overlays even when those settings are supplied. The red gap-count interfaces in `_gap_boundaries.svg` are unaffected. Slopes are $(\log_b(a))^k$ for `k=1:n_slopes`. Set the logarithm base `b` and input `a` independently with `--log-base` and `--log-input`; each accepts a positive integer/float, `e`, `phi`, or `1/phi`. The base must not equal 1. Both default to base-10 with the golden ratio input. Use `--log-base e` for natural logarithms. For example, to test $\log_{1/\phi}(\phi)$:
+
+```bash
+julia simulations/data_processing/boundary_processing/process_boundary_array.jl lin log log 5 --log-base 1/phi --log-input phi
+```
+
+The legacy `--basis` option is retained as an alias for `--log-input`. Add `--harmonic-scale A` to overlay a second family with slopes $A/k$ for `k=1:n_slopes`; `A` is a finite numeric value and may be zero or negative. Both families share the same `n_slopes` range and can be displayed together. For example, this plots both the logarithmic family and harmonic lines with `A=2.5` and `k=1:5`:
+
+```bash
+julia simulations/data_processing/boundary_processing/process_boundary_array.jl lin log log 5 --log-base e --log-input phi --harmonic-scale 2.5
+```
+
+Omit `--harmonic-scale` to plot only the logarithmic family. To refresh the aggregate plots without slope overlays, run for example `julia simulations/data_processing/boundary_processing/process_boundary_array.jl lin lin log --no-lines --skip-run-plots`. Omit the dataset directory to use the configured batch. `--skip-run-plots` refreshes only the aggregate CSV and four aggregate SVG plots. The original plot remains `array_N_gaps_rho_Delta.svg`; the companion names are `array_N_gaps_rho_Delta_homogeneous.svg`, `array_N_gaps_rho_Delta_data_points.svg`, and `array_N_gaps_rho_Delta_gap_boundaries.svg`.
+
 ### 1. `plot_phase_boundary.jl` — Single Phase Diagram
 
 Creates a complete phase diagram plot from all accumulated data in a run.

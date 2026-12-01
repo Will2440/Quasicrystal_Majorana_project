@@ -9,10 +9,29 @@ function usage()
     println("Usage: julia plot_slice_progression.jl <run_directory> [--save output_dir] [--interval N] [--max-slice N]")
 end
 
-function make_frame(samples, transitions, summary, slice_index::Int; show_transition_labels::Bool=false)
+function add_exclusion_regions!(p, exclusions, summary, axis)
+    isempty(exclusions) && return p
+    positions = sort(unique(Float64.(summary[!, axis])))
+    for (index, row) in enumerate(eachrow(exclusions))
+        x = Float64(row.sweep_value)
+        position = searchsortedfirst(positions, x)
+        left_width = position > 1 ? x - positions[position - 1] : Inf
+        right_width = position < length(positions) ? positions[position + 1] - x : Inf
+        half_width = 0.35 * min(left_width, right_width)
+        isfinite(half_width) || (half_width = 0.005 * max(maximum(positions) - minimum(positions), 1.0))
+        shape = Shape([x-half_width, x+half_width, x+half_width, x-half_width],
+            [row.mu_lo, row.mu_lo, row.mu_hi, row.mu_hi])
+        plot!(p, shape; color=:gray, alpha=0.3, linecolor=:gray,
+            label=index == 1 ? "Skipped predicted-trivial interval" : "")
+    end
+    return p
+end
+
+function make_frame(samples, transitions, summary, exclusions, slice_index::Int; show_transition_labels::Bool=false)
     axis = sweep_axis(summary)
     current_summary = filter(row -> row.slice_index <= slice_index, summary)
     current_transitions = filter(row -> row.slice_index <= slice_index, transitions)
+    current_exclusions = filter(row -> row.slice_index <= slice_index, exclusions)
     p = plot(
         xlabel=axis == :Delta ? "Δ" : "ρ = t₂/t₁",
         ylabel="μ",
@@ -21,6 +40,7 @@ function make_frame(samples, transitions, summary, slice_index::Int; show_transi
         size=(950, 650),
         dpi=110,
     )
+    add_exclusion_regions!(p, current_exclusions, summary, axis)
 
     visible_samples = filter(row -> row.slice_index <= slice_index, samples)
     for (phase, color, label) in ((0, :blue, "Trivial"), (1, :red, "Topological"))
@@ -86,13 +106,14 @@ function main()
     samples = load_samples(run_dir)
     transitions = load_transitions(run_dir)
     summary = load_slice_summary(run_dir)
+    exclusions = load_exclusions(run_dir)
     save_dir === nothing || mkpath(save_dir)
 
     for (position, (slice_index, _)) in enumerate(slices)
         if mod(position - 1, interval) != 0 && position != length(slices)
             continue
         end
-        p = make_frame(samples, transitions, summary, slice_index; show_transition_labels=show_transition_labels)
+        p = make_frame(samples, transitions, summary, exclusions, slice_index; show_transition_labels=show_transition_labels)
         if save_dir === nothing
             display(p)
         else

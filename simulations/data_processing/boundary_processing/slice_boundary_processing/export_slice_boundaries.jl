@@ -12,8 +12,8 @@ function main()
     summary = load_slice_summary(run_dir)
 
     if !isempty(transitions) && !isempty(summary)
-        select!(summary, [:slice_index, :rho, :gap_count, :n_points])
-        transitions = leftjoin(transitions, summary; on=[:slice_index, :rho])
+        select!(summary, [:slice_index, :gap_count, :n_points])
+        transitions = leftjoin(transitions, summary; on=:slice_index)
     end
 
     out_path = length(ARGS) >= 2 ? abspath(ARGS[2]) : joinpath(run_dir, "boundary_data.csv")
