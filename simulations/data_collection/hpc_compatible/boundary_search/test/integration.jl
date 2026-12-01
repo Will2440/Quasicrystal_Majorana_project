@@ -17,6 +17,7 @@ function fixture(directory)
         :Delta_start => 0.5, :Delta_max => 0.1, :n_Delta_slices => 3,
         :Delta_spacing_mode => :linear, :rho_onset_tol => 0.025, :Delta_onset_tol => 0.025,
         :rho_onset_max_extra_slices => 40, :Delta_onset_max_extra_slices => 40,
+        :storage_mode => :verbose,
         :n_eval_workers => 2, :blas_threads => 1, :n_lowest_evals => 2, :calc_lowest_evals => true,
         :confidence_min_history => 1, :confidence_max_residual => 0.1,
         :momentum_min_history => 2, :momentum_damping => 1.0, :momentum_max_shift_fraction => 0.2,
@@ -28,6 +29,7 @@ end
 @testset "real localizer and CLI" begin
     mktempdir() do directory
         cfg = fixture(directory)
+        cfg[:storage_mode] = :compact
         cfg[:n_rho_slices] = 1
         cfg[:u_baseline_points] = 3
         cfg[:transition_max_refine_iters] = 2
@@ -39,16 +41,44 @@ end
         run = BoundarySearch.main([config_path])
         @test run.stop_reason == "completed"
         @test occursin(r"^integration_\d{2}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}_(\d+|local)(_\d+)?$", basename(run.run_root))
-        points = CSV.read(joinpath(run.run_root, "slices", "slice_0001", "point_results.csv"), DataFrame)
+        slice_path = joinpath(run.run_root, "slices", "slice_0001")
+        points = BoundarySearch.BoundaryStorage.unpack_table(
+            JLD2.load(joinpath(slice_path, "slice_data.jld2"), "point_results"))
         @test nrow(points) >= 3
         @test all(isfinite, points.gap_min)
         @test all(points.mu .≈ points.u .* points.mu_critical)
-        @test all(points.kappa_values .≈ cfg[:Delta] / cfg[:N])
+        @test all(value -> parse(Float64, value) ≈ cfg[:Delta] / cfg[:N], points.kappa_values)
+        @test :lowest_eigenvalues in propertynames(points)
+        @test !isfile(joinpath(slice_path, "point_results.csv"))
         @test JLD2.load(joinpath(run.run_root, "run_summary.jld2"), "stop_reason") == "completed"
+        summary_table = BoundarySearch.BoundaryStorage.unpack_table(
+            JLD2.load(joinpath(run.run_root, "run_summary.jld2"), "slice_summary_table"))
+        @test nrow(summary_table) == 1
+        @test !isfile(joinpath(run.run_root, "slice_summary.csv"))
+        @test run.storage_seconds > 0
+        @test run.wall_seconds >= run.storage_seconds
         project = normpath(joinpath(@__DIR__, ".."))
         Base.run(`$(Base.julia_cmd()) --startup-file=no --project=$project $(joinpath(project, "master.jl")) $config_path`)
         persisted = strip(read(cfg[:run_root_pointer_file], String))
         @test isfile(joinpath(persisted, "run_summary.jld2"))
+    end
+
+    @testset "Compact storage omits disabled eigenvalue column" begin
+        default_config = include(joinpath(@__DIR__, "..", "config", "default_config.jl"))
+        @test default_config[:storage_mode] == :compact
+        mktempdir() do directory
+            rows = [(execution_id=1, u=0.5, mu=1.0, phase_label=1, stage="planned",
+                lowest_eigenvalues=missing)]
+            BoundarySearch.BoundaryStorage.save_slice_data(directory, :compact, false, rows,
+                NamedTuple[], NamedTuple[], "")
+            points = BoundarySearch.BoundaryStorage.unpack_table(
+                JLD2.load(joinpath(directory, "slice_data.jld2"), "point_results"))
+            @test :phase_label in propertynames(points)
+            @test :lowest_eigenvalues ∉ propertynames(points)
+            cfg = fixture(directory)
+            cfg[:storage_mode] = :invalid
+            @test_throws ErrorException BoundarySearch.validate_config(cfg)
+        end
     end
 end
 

@@ -5,6 +5,8 @@ using CSV
 using DataFrames
 using LinearAlgebra
 using Plots
+include(joinpath(@__DIR__, "slice_boundary_processing", "slice_data.jl"))
+using .SliceBoundaryData
 
 const BOUNDARY_SEARCH_DIR = normpath(joinpath(
     @__DIR__, "..", "..", "data_collection", "hpc_compatible", "boundary_search"))
@@ -204,9 +206,8 @@ function load_gap_width_history(dataset_dir::AbstractString, staircase_info)
     task_dirs = filter(isdir, readdir(dataset_dir; join=true))
     matching_tasks = String[]
     for task_dir in task_dirs
-        summary_path = joinpath(task_dir, "slice_summary.csv")
-        isfile(summary_path) || continue
-        summary = CSV.read(summary_path, DataFrame)
+        SliceBoundaryData.has_run_table(task_dir, "slice_summary.csv", "slice_summary_table") || continue
+        summary = load_slice_summary(task_dir)
         :rho in propertynames(summary) || continue
         isempty(summary) && continue
         rho_values = Float64.(summary.rho)
@@ -216,12 +217,10 @@ function load_gap_width_history(dataset_dir::AbstractString, staircase_info)
     length(matching_tasks) == 1 || error(
         "Expected one boundary task for rho=$(staircase_info.rho), found $(length(matching_tasks))")
     task_dir = only(matching_tasks)
-    summary = CSV.read(joinpath(task_dir, "slice_summary.csv"), DataFrame)
+    summary = load_slice_summary(task_dir)
     index_column = :slice_index in propertynames(summary) ? :slice_index : :sequence_index
     sort!(summary, index_column)
-    transitions_path = joinpath(task_dir, "transition_boundaries.csv")
-    isfile(transitions_path) || error("Transition boundaries not found: $transitions_path")
-    transitions = CSV.read(transitions_path, DataFrame)
+    transitions = load_transitions(task_dir)
 
     history = NamedTuple[]
     previous_intervals = NamedTuple[]

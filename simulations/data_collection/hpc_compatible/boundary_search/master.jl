@@ -15,9 +15,11 @@ include(joinpath(ROOT, "core", "bandwidth.jl"))
 include(joinpath(ROOT, "core", "sweep.jl"))
 include(joinpath(ROOT, "core", "io_utils.jl"))
 include(joinpath(ROOT, "core", "array_metadata_io.jl"))
+include(joinpath(ROOT, "core", "storage.jl"))
 
 using .TransitionTracking: EdgeTrack, predict_edges, update_tracks!, predicted_exclusions
 using .BoundaryCoverage: plan_grid, baseline_point_count
+using .BoundaryStorage: validate_storage_mode, save_slice_data, save_run_snapshot
 
 struct SearchStop <: Exception
     reason::String
@@ -41,6 +43,7 @@ function validate_config(cfg::Dict{Symbol,Any})
         cfg[key] isa Integer && cfg[key] >= 0 || error("$key must be a nonnegative integer")
     end
     cfg[:u_baseline_points] isa Integer && cfg[:u_baseline_points] >= 3 || error("u_baseline_points must be at least 3")
+    validate_storage_mode(get(cfg, :storage_mode, :verbose))
     spacing = get(cfg, :mu_baseline_spacing_max, nothing)
     spacing === nothing || (spacing isa Real && isfinite(spacing) && spacing > 0) || error("mu_baseline_spacing_max must be nothing or finite and positive")
     prediction_count = get(cfg, :u_refine_points_per_prediction, 0)
@@ -132,7 +135,8 @@ function create_run_root(output_root, run_name)
     end
 end
 
-function scan_slice(value, execution_id, cfg, ctx, predictions, exclusions, total, stop_files, run_root; kind="frontier")
+function scan_slice(value, execution_id, cfg, ctx, predictions, exclusions, total,
+                    storage_total, stop_files, run_root; kind="frontier")
     directory = joinpath(run_root, "slices", @sprintf("slice_%04d", execution_id))
     mkpath(directory)
     params = SliceSweep.physical_parameters(value, cfg, ctx.gamma, ctx.fixed_mu_critical)
@@ -145,6 +149,8 @@ function scan_slice(value, execution_id, cfg, ctx, predictions, exclusions, tota
     fallback = ""
     active_exclusions = plan.exclusions
     started = time()
+    storage_seconds = 0.0
+    slice_result = nothing
     prediction_count = get(cfg, :u_refine_points_per_prediction, 0)
     predicted_points = Float64[]
     for prediction in predictions
@@ -269,7 +275,7 @@ function scan_slice(value, execution_id, cfg, ctx, predictions, exclusions, tota
         ordered = sort!(collect(values(samples)); by=point -> point.u)
         gap_count = count(index -> ordered[index].phase_label == 0 &&
             (index == 1 || ordered[index-1].phase_label != 0), eachindex(ordered))
-        return (execution_id=execution_id, kind=kind, sweep_value=value, rho=params.rho, Delta=params.Delta,
+        slice_result = (execution_id=execution_id, kind=kind, sweep_value=value, rho=params.rho, Delta=params.Delta,
             sweep_parameter=String(SliceSweep.sweep_parameter(cfg)), mu_critical=params.mu_critical,
             mu_min=cfg[:u_range][1] * params.mu_critical, mu_max=cfg[:u_range][2] * params.mu_critical,
             kappa_mode=String(cfg[:kappa_mode]), kappa_values=join(SliceSweep.kappas_for_delta(cfg, params.Delta), ";"),
@@ -277,27 +283,38 @@ function scan_slice(value, execution_id, cfg, ctx, predictions, exclusions, tota
             n_baseline=length(plan.points), n_predictions=length(predictions),
             n_exclusions=length(active_exclusions), fallback=fallback, elapsed_seconds=time()-started)
     finally
-        write_rows(joinpath(directory, "point_results.csv"), observations, [:execution_id, :u, :mu, :phase_label, :stage])
-        write_rows(joinpath(directory, "predictions.csv"), prediction_rows, [:execution_id, :sweep_value, :track_id, :u, :mu])
-        write_rows(joinpath(directory, "excluded_intervals.csv"), [merge(row, (fallback=fallback,)) for row in exclusion_rows],
-            [:execution_id, :sweep_value, :u_lo, :u_hi, :mu_lo, :mu_hi, :fallback])
+        storage_started = time()
+        save_slice_data(directory, get(cfg, :storage_mode, :verbose),
+            get(cfg, :calc_lowest_evals, true), observations, prediction_rows, exclusion_rows, fallback)
+        storage_seconds = time() - storage_started
+        storage_total[] += storage_seconds
     end
+    slice_result === nothing && error("Slice completed without producing a result")
+    return merge(slice_result, (storage_seconds=storage_seconds, wall_seconds=time()-started))
 end
 
 function save_run(run_root, cfg, ctx, results, boundary_rows, tracks, onsets, pending, total, extra, status, config_path)
+    save_started = time()
     summaries = [merge((sequence_index=index,), NamedTuple{Tuple(filter(!=(:transitions), collect(keys(row))))}(
         Tuple(getproperty(row, key) for key in keys(row) if key != :transitions)), (n_transitions=length(row.transitions),)) for (index, row) in enumerate(results)]
-    write_rows(joinpath(run_root, "slice_summary.csv"), summaries, [:sequence_index, :execution_id, :sweep_value, :gap_count])
-    write_rows(joinpath(run_root, "transition_boundaries.csv"), boundary_rows, [:sequence_index, :execution_id, :track_id, :u, :mu])
-    write_rows(joinpath(run_root, "onset_brackets.csv"), vcat(onsets, pending),
-        [:sweep_parameter, :value_lo, :value_hi, :gap_count_lo, :gap_count_hi, :status])
+    onset_brackets = vcat(onsets, pending)
     metadata = (config=cfg, config_path=config_path, run_root=run_root, stop_reason=status,
         timestamp=string(now()), total_points=total, extra_slices=extra, sweep_parameter=SliceSweep.sweep_parameter(cfg),
         results=results, boundaries=boundary_rows, tracks=tracks, onset_brackets=onsets, pending_brackets=pending,
         gamma=ctx.gamma, phason=ctx.phason, julia_threads=Threads.nthreads(), blas_threads=BLAS.get_num_threads(),
         provenance="Point rows are actual evaluations; boundaries are brackets of measured samples. Exclusions are provisional, and equal gap counts do not exclude onsets.")
-    JLD2.jldsave(joinpath(run_root, "run_checkpoint.jld2"); metadata...)
-    JLD2.jldsave(joinpath(run_root, "run_summary.jld2"); metadata...)
+    if get(cfg, :storage_mode, :verbose) == :verbose
+        write_rows(joinpath(run_root, "slice_summary.csv"), summaries, [:sequence_index, :execution_id, :sweep_value, :gap_count])
+        write_rows(joinpath(run_root, "transition_boundaries.csv"), boundary_rows, [:sequence_index, :execution_id, :track_id, :u, :mu])
+        write_rows(joinpath(run_root, "onset_brackets.csv"), onset_brackets,
+            [:sweep_parameter, :value_lo, :value_hi, :gap_count_lo, :gap_count_hi, :status])
+        JLD2.jldsave(joinpath(run_root, "run_checkpoint.jld2"); metadata...)
+        JLD2.jldsave(joinpath(run_root, "run_summary.jld2"); metadata...)
+    else
+        snapshot_path = joinpath(run_root, status == "in_progress" ? "run_checkpoint.jld2" : "run_summary.jld2")
+        save_run_snapshot(snapshot_path, metadata, summaries, boundary_rows, onset_brackets)
+    end
+    return time() - save_started
 end
 
 function bracket_row(left, right, parameter, status)
@@ -326,6 +343,8 @@ function run_search(cfg::Dict{Symbol,Any}; config_path="")
     tracks = EdgeTrack[]
     results, boundaries, onsets, pending = NamedTuple[], NamedTuple[], NamedTuple[], NamedTuple[]
     total, extra, execution_id = Ref(0), 0, 0
+    storage_seconds = Ref(0.0)
+    run_started = time()
     status = "completed"
     previous = nothing
     latest_ids = Int[]
@@ -352,7 +371,8 @@ function run_search(cfg::Dict{Symbol,Any}; config_path="")
             predictions = predict_edges(tracks, value, length(results) + 1, cfg[:u_range], cfg)
             exclusions = previous !== nothing && cfg[:skip_trivial_interiors] ?
                 predicted_exclusions(predictions, previous.transitions, latest_ids, cfg, cfg[:u_range]) : []
-            endpoint = scan_slice(value, execution_id, cfg, ctx, predictions, exclusions, total, stop_files, run_root)
+            endpoint = scan_slice(value, execution_id, cfg, ctx, predictions, exclusions, total,
+                storage_seconds, stop_files, run_root)
             empty!(buffered)
             push!(buffered, endpoint)
             empty!(queue)
@@ -375,7 +395,8 @@ function run_search(cfg::Dict{Symbol,Any}; config_path="")
                 probe_predictions = predict_edges(tracks, midpoint, length(results) + 1, cfg[:u_range], cfg)
                 probe_exclusions = cfg[:skip_trivial_interiors] ?
                     predicted_exclusions(probe_predictions, previous.transitions, latest_ids, cfg, cfg[:u_range]) : []
-                probe = scan_slice(midpoint, execution_id, cfg, ctx, probe_predictions, probe_exclusions, total, stop_files, run_root; kind="onset_probe")
+                probe = scan_slice(midpoint, execution_id, cfg, ctx, probe_predictions,
+                    probe_exclusions, total, storage_seconds, stop_files, run_root; kind="onset_probe")
                 extra += 1
                 push!(buffered, probe)
                 popfirst!(queue)
@@ -388,7 +409,8 @@ function run_search(cfg::Dict{Symbol,Any}; config_path="")
             end
             previous = endpoint
             empty!(buffered)
-            save_run(run_root, cfg, ctx, results, boundaries, tracks, onsets, pending, total[], extra, "in_progress", config_path)
+            storage_seconds[] += save_run(run_root, cfg, ctx, results, boundaries, tracks, onsets,
+                pending, total[], extra, "in_progress", config_path)
             DynamicIO.logmsg("$parameter=$value gaps=$(endpoint.gap_count), points=$(total[]), probes=$extra")
         end
     catch err
@@ -404,12 +426,13 @@ function run_search(cfg::Dict{Symbol,Any}; config_path="")
         for row in buffered
             replay!(row)
         end
-        save_run(run_root, cfg, ctx, results, boundaries, tracks, onsets, pending, total[], extra, status, config_path)
         err isa SearchStop || err isa InterruptException || rethrow()
     end
-    save_run(run_root, cfg, ctx, results, boundaries, tracks, onsets, pending, total[], extra, status, config_path)
+    storage_seconds[] += save_run(run_root, cfg, ctx, results, boundaries, tracks, onsets,
+        pending, total[], extra, status, config_path)
     return (run_root=run_root, stop_reason=status, results=results, boundaries=boundaries,
-        tracks=tracks, onsets=onsets, pending=pending, total_points=total[], extra_slices=extra)
+        tracks=tracks, onsets=onsets, pending=pending, total_points=total[], extra_slices=extra,
+        storage_seconds=storage_seconds[], wall_seconds=time()-run_started)
 end
 
 function main(args=ARGS)
@@ -419,7 +442,7 @@ function main(args=ARGS)
     cfg = DynamicIO.read_config(config_path)
     mkpath(String(cfg[:output_root]))
     result = run_search(cfg; config_path=config_path)
-    DynamicIO.logmsg("Finished: $(result.stop_reason), output=$(result.run_root)")
+    DynamicIO.logmsg("Finished: $(result.stop_reason), output=$(result.run_root), wall=$(round(result.wall_seconds; digits=2))s, storage=$(round(result.storage_seconds; digits=2))s")
     return result
 end
 

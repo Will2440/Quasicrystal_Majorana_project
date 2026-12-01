@@ -60,9 +60,8 @@ function load_delta_tasks(dataset_dir::AbstractString)
     isdir(dataset_dir) || error("Array dataset directory not found: $dataset_dir")
     tasks = NamedTuple[]
     for path in filter(isdir, readdir(dataset_dir; join=true))
-        summary_path = joinpath(path, "slice_summary.csv")
-        transitions_path = joinpath(path, "transition_boundaries.csv")
-        isfile(summary_path) && isfile(transitions_path) || continue
+        SliceBoundaryData.has_run_table(path, "slice_summary.csv", "slice_summary_table") || continue
+        SliceBoundaryData.has_run_table(path, "transition_boundaries.csv", "transition_boundaries_table") || continue
         summary = load_slice_summary(path)
         sweep_axis(summary) == :Delta || continue
         isempty(summary) && continue

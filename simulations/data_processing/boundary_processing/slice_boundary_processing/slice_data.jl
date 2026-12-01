@@ -2,9 +2,14 @@ module SliceBoundaryData
 
 using CSV
 using DataFrames
+using JLD2
+include(joinpath(@__DIR__, "..", "..", "..", "data_collection", "hpc_compatible",
+    "boundary_search", "core", "storage.jl"))
+using .BoundaryStorage: unpack_table
 
 export load_transitions, load_slice_summary, load_samples, available_slices, sweep_axis,
-    load_exclusions, trivial_gap_counts, leading_step_edge_indices
+    load_exclusions, load_onset_brackets, has_run_data, has_run_table, trivial_gap_counts,
+    leading_step_edge_indices
 
 function sweep_axis(summary)
     :sweep_parameter in propertynames(summary) || return :rho
@@ -23,10 +28,43 @@ function require_run_dir(run_dir::AbstractString)
     return String(run_dir)
 end
 
+function has_run_data(run_dir::AbstractString)
+    return has_run_table(run_dir, "slice_summary.csv", "slice_summary_table")
+end
+
+function has_run_table(run_dir::AbstractString, csv_name::AbstractString, jld2_key::AbstractString)
+    root = require_run_dir(run_dir)
+    isfile(joinpath(root, csv_name)) && return true
+    for snapshot_name in ("run_summary.jld2", "run_checkpoint.jld2")
+        snapshot_path = joinpath(root, snapshot_name)
+        isfile(snapshot_path) || continue
+        found = JLD2.jldopen(snapshot_path, "r") do file
+            haskey(file, jld2_key)
+        end
+        found && return true
+    end
+    return false
+end
+
+function read_root_table(run_dir::AbstractString, csv_name::AbstractString, jld2_key::AbstractString)
+    root = require_run_dir(run_dir)
+    csv_path = joinpath(root, csv_name)
+    isfile(csv_path) && return CSV.read(csv_path, DataFrame)
+
+    for snapshot_name in ("run_summary.jld2", "run_checkpoint.jld2")
+        snapshot_path = joinpath(root, snapshot_name)
+        isfile(snapshot_path) || continue
+        table = JLD2.jldopen(snapshot_path, "r") do file
+            haskey(file, jld2_key) ? unpack_table(read(file, jld2_key)) : nothing
+        end
+        table === nothing || return table
+    end
+    error("Neither $csv_name nor JLD2 table '$jld2_key' was found in $root")
+end
+
 function load_transitions(run_dir::AbstractString)
     path = joinpath(require_run_dir(run_dir), "transition_boundaries.csv")
-    isfile(path) || error("Transition data not found: $path")
-    df = CSV.read(path, DataFrame)
+    df = read_root_table(run_dir, basename(path), "transition_boundaries_table")
     if !(:slice_index in propertynames(df)) && :sequence_index in propertynames(df)
         rename!(df, :sequence_index => :slice_index)
     end
@@ -38,8 +76,7 @@ end
 
 function load_slice_summary(run_dir::AbstractString)
     path = joinpath(require_run_dir(run_dir), "slice_summary.csv")
-    isfile(path) || error("Slice summary not found: $path")
-    df = CSV.read(path, DataFrame)
+    df = read_root_table(run_dir, basename(path), "slice_summary_table")
     if !(:slice_index in propertynames(df)) && :sequence_index in propertynames(df)
         rename!(df, :sequence_index => :slice_index)
     end
@@ -47,6 +84,23 @@ function load_slice_summary(run_dir::AbstractString)
     all(name -> name in propertynames(df), required) || error("Unexpected slice summary columns in $path")
     sort!(df, :slice_index)
     return df
+end
+
+function load_onset_brackets(run_dir::AbstractString; required::Bool=true)
+    root = require_run_dir(run_dir)
+    csv_path = joinpath(root, "onset_brackets.csv")
+    isfile(csv_path) && return CSV.read(csv_path, DataFrame)
+    for snapshot_name in ("run_summary.jld2", "run_checkpoint.jld2")
+        snapshot_path = joinpath(root, snapshot_name)
+        isfile(snapshot_path) || continue
+        table = JLD2.jldopen(snapshot_path, "r") do file
+            haskey(file, "onset_brackets_table") ?
+                unpack_table(read(file, "onset_brackets_table")) : nothing
+        end
+        table === nothing || return table
+    end
+    required && error("Onset-bracket data not found in $root")
+    return DataFrame()
 end
 
 function trivial_gap_counts(summary::AbstractDataFrame)
@@ -79,10 +133,9 @@ end
 function available_slices(run_dir::AbstractString)
     slices_dir = joinpath(require_run_dir(run_dir), "slices")
     isdir(slices_dir) || error("Slices directory not found: $slices_dir")
-    summary_path = joinpath(require_run_dir(run_dir), "slice_summary.csv")
     execution_to_sequence = Dict{Int,Int}()
-    if isfile(summary_path)
-        summary = CSV.read(summary_path, DataFrame)
+    if has_run_data(run_dir)
+        summary = load_slice_summary(run_dir)
         if :execution_id in propertynames(summary) && :sequence_index in propertynames(summary)
             execution_to_sequence = Dict(Int(row.execution_id) => Int(row.sequence_index) for row in eachrow(summary))
         end
@@ -108,8 +161,14 @@ function load_samples(run_dir::AbstractString; max_slice_index::Union{Nothing,In
     for (slice_index, path) in available_slices(run_dir)
         max_slice_index !== nothing && slice_index > max_slice_index && continue
         results_path = joinpath(path, "point_results.csv")
-        isfile(results_path) || continue
-        frame = CSV.read(results_path, DataFrame)
+        compact_path = joinpath(path, "slice_data.jld2")
+        if isfile(results_path)
+            frame = CSV.read(results_path, DataFrame)
+        elseif isfile(compact_path)
+            frame = unpack_table(JLD2.load(compact_path, "point_results"))
+        else
+            continue
+        end
         isempty(frame) && continue
         if !(:slice_index in propertynames(frame))
             frame.slice_index = fill(slice_index, nrow(frame))
@@ -129,8 +188,14 @@ function load_exclusions(run_dir::AbstractString)
     rows = NamedTuple[]
     for (slice_index, path) in available_slices(run_dir)
         exclusions_path = joinpath(path, "excluded_intervals.csv")
-        isfile(exclusions_path) || continue
-        frame = CSV.read(exclusions_path, DataFrame)
+        compact_path = joinpath(path, "slice_data.jld2")
+        if isfile(exclusions_path)
+            frame = CSV.read(exclusions_path, DataFrame)
+        elseif isfile(compact_path)
+            frame = unpack_table(JLD2.load(compact_path, "excluded_intervals"))
+        else
+            continue
+        end
         for row in eachrow(frame)
             push!(rows, (slice_index=slice_index, sweep_value=values_by_slice[slice_index],
                 mu_lo=Float64(row.mu_lo), mu_hi=Float64(row.mu_hi)))

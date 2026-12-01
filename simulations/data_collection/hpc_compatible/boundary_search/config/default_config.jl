@@ -38,6 +38,7 @@ Dict{Symbol,Any}(
 
     :calc_invariant => true,
     :calc_lowest_evals => false,
+    :storage_mode => :compact, # :compact (JLD2) or :verbose (CSV and JLD2)
 
     :n_lowest_evals => 4,
     :kk_tol => 1e-8,

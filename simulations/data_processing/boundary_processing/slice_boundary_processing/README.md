@@ -11,7 +11,7 @@ Post-processing tools for the `dynamic_slice_search` output format. These script
 julia export_slice_boundaries.jl <run_directory> [output.csv]
 ```
 
-Reads `transition_boundaries.csv`, joins each transition to its slice gap count, and writes `boundary_data.csv` in the run directory by default. Rows include slice index, rho, tracked edge ID, transition position and bracket in mu, adjacent phase labels, localizer gap, and trivial-interval count.
+Reads transition and summary tables from either legacy CSV runs or compact JLD2 runs, joins each transition to its slice gap count, and writes `boundary_data.csv` in the run directory by default. Rows include slice index, rho, tracked edge ID, transition position and bracket in mu, adjacent phase labels, localizer gap, and trivial-interval count.
 
 ### Plot the completed boundary and gap-count staircase
 
@@ -68,11 +68,12 @@ The run directory should contain:
 
 ```text
 run_directory/
-├── slice_summary.csv
-├── transition_boundaries.csv
+├── slice_summary.csv                 # legacy/verbose; compact data is in run_summary.jld2
+├── transition_boundaries.csv         # legacy/verbose; compact data is in run_summary.jld2
+├── run_summary.jld2                  # final compact tables and run metadata
 └── slices/
-    ├── slice_0001/point_results.csv
-    ├── slice_0001/predictions.csv
+    ├── slice_0001/point_results.csv  # legacy/verbose
+    ├── slice_0001/slice_data.jld2    # compact points, predictions, and exclusions
     └── ...
 ```
 
@@ -80,4 +81,10 @@ Onset-refinement slices are included in progression in the order they were evalu
 
 ## Requirements
 
-Julia with `CSV`, `DataFrames`, and `Plots`. The exporter and shared reader only require CSV and DataFrames; plotting scripts require Plots and a working plotting backend.
+Julia with `CSV`, `DataFrames`, `JLD2`, and `Plots`. Run the processing scripts in an environment that provides all four packages. For example, from this directory:
+
+```bash
+julia --project=/path/to/processing/environment plot_slice_boundary.jl <run_directory> --save boundary.png
+```
+
+The shared reader prefers CSV when both formats exist, which preserves behavior for verbose and older runs. The boundary-search project includes JLD2; add it to a separate processing environment if needed.

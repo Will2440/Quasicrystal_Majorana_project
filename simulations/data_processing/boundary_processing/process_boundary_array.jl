@@ -4,6 +4,8 @@ using CSV
 using DataFrames
 using Plots
 using Statistics
+include(joinpath(@__DIR__, "slice_boundary_processing", "slice_data.jl"))
+using .SliceBoundaryData
 
 const DEFAULT_DATASET = normpath(joinpath(
     @__DIR__, "..", "..", "data_collection", "hpc_compatible", "boundary_search",
@@ -126,17 +128,16 @@ end
 
 function task_directories(dataset_dir)
     isdir(dataset_dir) || error("Dataset directory not found: $dataset_dir")
-    return sort(filter(path -> isfile(joinpath(path, "slice_summary.csv")),
+    return sort(filter(SliceBoundaryData.has_run_data,
         filter(isdir, readdir(dataset_dir; join=true))))
 end
 
 function load_task_data(task_dir)
-    summary_path = joinpath(task_dir, "slice_summary.csv")
-    summary = CSV.read(summary_path, DataFrame)
+    summary = load_slice_summary(task_dir)
     required = (:rho, :Delta, :gap_count)
     all(name -> name in propertynames(summary), required) ||
-        error("Missing required columns in $summary_path: $(collect(required))")
-    isempty(summary) && error("No slice rows in $summary_path")
+        error("Missing required boundary summary columns in $task_dir: $(collect(required))")
+    isempty(summary) && error("No slice rows in $task_dir")
 
     rho = Float64.(summary.rho)
     delta = Float64.(summary.Delta)
@@ -151,8 +152,8 @@ function load_task_data(task_dir)
     summary[!, :rho] = rho
     summary[!, :Delta] = delta
     summary[!, :N_gaps] = rounded_counts
-    transitions_path = joinpath(task_dir, "transition_boundaries.csv")
-    transitions = isfile(transitions_path) ? CSV.read(transitions_path, DataFrame) : DataFrame()
+    transitions = SliceBoundaryData.has_run_table(task_dir, "transition_boundaries.csv",
+        "transition_boundaries_table") ? load_transitions(task_dir) : DataFrame()
     return summary, transitions
 end
 
@@ -274,9 +275,8 @@ end
 
 function onset_endpoint_status(summary, task_dir)
     statuses = fill("unbracketed", nrow(summary))
-    brackets_path = joinpath(task_dir, "onset_brackets.csv")
-    isfile(brackets_path) || return statuses
-    brackets = CSV.read(brackets_path, DataFrame)
+    brackets = load_onset_brackets(task_dir; required=false)
+    isempty(brackets) && return statuses
     required = (:value_lo, :value_hi, :gap_count_lo, :gap_count_hi, :status)
     all(name -> name in propertynames(brackets), required) || return statuses
 
@@ -660,7 +660,7 @@ function main()
     dataset_dir, log_x_axis, log_y_axis, log_z_axis, n_slopes, log_base, log_input,
         harmonic_scale, z_max, show_lines, no_lines, skip_run_plots, plot_type = parse_args(ARGS)
     task_dirs = task_directories(dataset_dir)
-    isempty(task_dirs) && error("No task directories with slice_summary.csv found in $dataset_dir")
+    isempty(task_dirs) && error("No boundary-search task directories found in $dataset_dir")
 
     println("Processing $(length(task_dirs)) task runs in $dataset_dir")
     for task_dir in task_dirs
