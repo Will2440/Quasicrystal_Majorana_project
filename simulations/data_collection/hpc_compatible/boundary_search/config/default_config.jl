@@ -29,28 +29,32 @@ Dict{Symbol,Any}(
     :n_Delta_slices => 11,
     :Delta_spacing_mode => :exponential,  # :linear or :exponential
     :Delta_exponential_concentration => 4.0,
-    :u_range => (0.0, 1.05),
+    :u_range => (0.0, 1.2),
 
     :x0_alpha => 0.125 / 4,
     :x0_count => 1,
-    :kappa_mode => :user_defined,
-    :kappas => [1e-4],
+    :kappa_mode => :user_defined, # :user_defined, :delta_over_L
+    :kappas => [1e-5],
+
+    :calc_invariant => true,
+    :calc_lowest_evals => false,
+
     :n_lowest_evals => 4,
     :kk_tol => 1e-8,
     :kk_maxiter => 300,
     :topological_threshold => 0.5,
     :topological_fraction => 0.5,
 
-    :u_baseline_points => 1001,
+    :u_baseline_points => 1_000_001,
     :u_refine_points_per_prediction => 21,
     :transition_u_tol => 1e-4,
     :transition_max_refine_iters => 40,
     :rho_onset_tol => 0.01,
     :rho_onset_max_extra_slices => 1000,
-    :Delta_onset_tol => 0.0005,
-    :Delta_onset_max_extra_slices => 200,
-    :max_points_per_slice => 100_000,
-    :max_total_points => 10_000_000,
+    :Delta_onset_tol => 0.0001,
+    :Delta_onset_max_extra_slices => 1000,
+    :max_points_per_slice => 1_000_000_000,
+    :max_total_points => 100_000_000_000,
 
     :confidence_min_history => 3,
     :confidence_max_residual => 0.01,
@@ -69,7 +73,7 @@ Dict{Symbol,Any}(
     :track_max_missed_slices => 1,
 
     :n_eval_workers => 24,
-    :progress_log_every_points => 100,
+    :progress_log_every_points => 100_000,
     :blas_threads => 1,
     :global_stop_file => joinpath(boundary_dir, "STOP_REQUESTED"),
     :run_root_pointer_file => joinpath(boundary_dir, "runs", "latest_run_root.txt"),

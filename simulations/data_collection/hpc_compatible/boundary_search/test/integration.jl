@@ -17,7 +17,7 @@ function fixture(directory)
         :Delta_start => 0.5, :Delta_max => 0.1, :n_Delta_slices => 3,
         :Delta_spacing_mode => :linear, :rho_onset_tol => 0.025, :Delta_onset_tol => 0.025,
         :rho_onset_max_extra_slices => 40, :Delta_onset_max_extra_slices => 40,
-        :n_eval_workers => 2, :blas_threads => 1, :n_lowest_evals => 2,
+        :n_eval_workers => 2, :blas_threads => 1, :n_lowest_evals => 2, :calc_lowest_evals => true,
         :confidence_min_history => 1, :confidence_max_residual => 0.1,
         :momentum_min_history => 2, :momentum_damping => 1.0, :momentum_max_shift_fraction => 0.2,
         :track_match_base_tolerance_fraction => 0.1, :track_match_max_tolerance_fraction => 0.3,
@@ -237,6 +237,44 @@ end
             @test probe.n_exclusions == 0
             @test any(==("fallback_baseline"), points.stage)
         end
+    end
+end
+
+@testset "onset refinement isolates one-count changes" begin
+    mktempdir() do directory
+        cfg = fixture(directory)
+        cfg[:n_rho_slices] = 2
+        cfg[:rho_onset_tol] = 0.025
+        cfg[:rho_onset_max_extra_slices] = 100
+        classifier[] = (rho, delta, u) -> begin
+            intervals = ((0.1, 0.2),
+                (0.3, 0.35),
+                (0.45, 0.5),
+                (0.6, 0.65),
+                (0.75, 0.8))
+            thresholds = (1.0, 1.20, 1.205, 1.21, 1.215)
+            any(index -> rho >= thresholds[index] && intervals[index][1] <= u <= intervals[index][2], eachindex(intervals)) ? 0 : 1
+        end
+        run = BoundarySearch.run_search(cfg)
+        @test run.stop_reason == "completed"
+        @test !isempty(run.onsets)
+        @test all(row -> row.status == "resolved" && abs(row.gap_count_hi - row.gap_count_lo) == 1, run.onsets)
+        @test all(row -> row.value_hi - row.value_lo <= cfg[:rho_onset_tol], run.onsets)
+        @test any(row -> row.value_hi - row.value_lo < cfg[:rho_onset_tol], run.onsets)
+        @test isempty(run.pending)
+    end
+
+    mktempdir() do directory
+        cfg = fixture(directory)
+        cfg[:n_rho_slices] = 2
+        cfg[:rho_onset_max_extra_slices] = 10
+        classifier[] = (rho, delta, u) -> rho >= 1.3 &&
+            (0.1 <= u <= 0.15 || 0.3 <= u <= 0.35 || 0.5 <= u <= 0.55) ? 0 : 1
+        run = BoundarySearch.run_search(cfg)
+        @test run.stop_reason == "onset_refinement_limit"
+        @test isempty(run.onsets)
+        @test length(run.pending) == 1
+        @test abs(only(run.pending).gap_count_hi - only(run.pending).gap_count_lo) == 3
     end
 end
 

@@ -15,3 +15,4 @@ results/
 *.log
 *.err
 *.pdf
+simulations/data_collection/hpc_compatible/boundary_search/runs/

@@ -38,6 +38,14 @@ function np_create_bdg_hamiltonian(
     return BdG
 end
 
+function sparse_real_bdg_hamiltonian(N::Int, t_n::Vector{Float64}, mu::Float64, Delta::Float64, sequence::Vector{Int})
+    hoppings = [-t_n[sequence[index]] for index in 1:N-1]
+    H0 = spdiagm(-1 => hoppings, 0 => fill(-mu, N), 1 => hoppings)
+    pairing = spdiagm(-1 => fill(-Delta, N - 1), 0 => zeros(N), 1 => fill(Delta, N - 1))
+    dropzeros!(pairing)
+    return [H0 pairing; transpose(pairing) -H0]
+end
+
 function build_operators_block_basis(N::Int)
     dim = 2 * N
 
@@ -147,54 +155,62 @@ function evaluate_specloc_point(
     sequence::Vector{Int},
     x0s::Vector{Float64},
     kappas::Vector{Float64};
+    calc_invariant::Bool=true,
+    calc_lowest_evals::Bool=true,
     n_lowest_evals::Int=4,
     kk_tol::Real=1e-8,
     kk_maxiter::Int=300,
     topological_threshold::Float64=0.5,
     topological_fraction::Float64=0.5
 )
-    truncated_sequence = Vector(sequence[1:N])
-    H_BdG = np_create_bdg_hamiltonian(N, t_n, mu, Delta, truncated_sequence)
+    calc_invariant || calc_lowest_evals || error("At least one localizer calculation must be enabled")
+    H_BdG = if calc_invariant && !calc_lowest_evals
+        sparse_real_bdg_hamiltonian(N, t_n, mu, Delta, sequence)
+    else
+        sparse(real.(np_create_bdg_hamiltonian(N, t_n, mu, Delta, sequence)))
+    end
 
     X, Gamma = build_operators_block_basis(N)
 
     invariants = Float64[]
     localiser_gaps = Float64[]
+    eigenvalue_groups = String[]
 
     for x0 in x0s
         X_diff = sparse(Diagonal(X.diag .- x0))
         for kappa in kappas
-            L = sparse(real.(H_BdG)) + kappa .* (Gamma * X_diff)
-            low_lying = np_calc_specloc_low_lying_shift_invert(
-                L;
-                n_eigenpairs=n_lowest_evals,
-                kk_tol=kk_tol,
-                kk_maxiter=kk_maxiter
-            )
-            specloc_gap = minimum(abs.(low_lying))
-
-            sig = np_calc_specloc_signature_sparse_ldlt(L)
-            specloc_invariant = sig / 2.0
-
-            push!(invariants, specloc_invariant)
-            push!(localiser_gaps, specloc_gap)
+            L = H_BdG + kappa .* (Gamma * X_diff)
+            if calc_lowest_evals
+                low_lying = np_calc_specloc_low_lying_shift_invert(
+                    L;
+                    n_eigenpairs=n_lowest_evals,
+                    kk_tol=kk_tol,
+                    kk_maxiter=kk_maxiter
+                )
+                push!(localiser_gaps, minimum(abs.(low_lying)))
+                push!(eigenvalue_groups, join(low_lying, ","))
+            end
+            if calc_invariant
+                sig = np_calc_specloc_signature_sparse_ldlt(L)
+                push!(invariants, sig / 2.0)
+            end
         end
     end
 
-    topo_votes = count(inv -> inv > topological_threshold, invariants)
-    topo_frac = topo_votes / max(length(invariants), 1)
-    phase_label = topo_frac >= topological_fraction ? 1 : 0
+    topo_frac = calc_invariant ? count(inv -> inv > topological_threshold, invariants) / length(invariants) : missing
+    phase_label = calc_invariant ? (topo_frac >= topological_fraction ? 1 : 0) : missing
 
     return (
         phase_label = phase_label,
         topo_fraction = topo_frac,
-        invariant_mean = mean(invariants),
-        invariant_min = minimum(invariants),
-        invariant_max = maximum(invariants),
-        gap_min = minimum(localiser_gaps),
-        gap_mean = mean(localiser_gaps),
-        gap_max = maximum(localiser_gaps),
-        n_samples = length(invariants),
+        invariant_mean = calc_invariant ? mean(invariants) : missing,
+        invariant_min = calc_invariant ? minimum(invariants) : missing,
+        invariant_max = calc_invariant ? maximum(invariants) : missing,
+        gap_min = calc_lowest_evals ? minimum(localiser_gaps) : missing,
+        gap_mean = calc_lowest_evals ? mean(localiser_gaps) : missing,
+        gap_max = calc_lowest_evals ? maximum(localiser_gaps) : missing,
+        lowest_eigenvalues = calc_lowest_evals ? join(eigenvalue_groups, ";") : missing,
+        n_samples = length(x0s) * length(kappas),
     )
 end
 
