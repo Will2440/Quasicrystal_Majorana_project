@@ -10,6 +10,10 @@ function write_array_metadata(run_root, cfg)
         for (index, value) in enumerate(metadata.values)
             println(io, index, "\t", value)
         end
+        println(io, "\nEffective configuration (task-specific):")
+        for key in sort!(collect(keys(cfg)); by=string)
+            println(io, "  ", key, " = ", repr(cfg[key]))
+        end
     end
     return nothing
 end

@@ -94,11 +94,16 @@ end
     mktempdir() do directory
         write_array_metadata(directory, include(base_config))
         @test !isfile(joinpath(directory, "array_values.txt"))
-        cfg = configure_array_task(include(base_config), :Delta, [0.01, 0.02, 0.05, 0.1], 2, "123")
+        cfg = configure_array_task(config(), :Delta, [0.01, 0.02, 0.05, 0.1], 2, "123")
+        cfg[:storage_mode] = :verbose
         write_array_metadata(directory, cfg)
         text = read(joinpath(directory, "array_values.txt"), String)
         @test occursin("Array job ID: 123\nTask ID: 2\nFixed parameter: Delta\nThis task's value: 0.02\n", text)
         @test occursin("Planned values (task ID, value):\n1\t0.01\n2\t0.02\n3\t0.05\n4\t0.1\n", text)
+        @test occursin("Effective configuration (task-specific):", text)
+        @test occursin("  Delta = 0.02\n", text)
+        @test occursin("  storage_mode = :verbose\n", text)
+        @test occursin("  u_baseline_points = 1000001\n", text)
         cfg = config()
         cfg[:sweep_parameter] = :Delta
         write_array_metadata(directory, configure_array_task(cfg, :rho, [1.0, 1.5], 2, "123"))
