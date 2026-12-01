@@ -4,6 +4,8 @@ root = normpath(joinpath(@__DIR__, ".."))
 base_config = joinpath(root, "config", "default_config.jl")
 task_config = joinpath(root, "config", "array_task_config.jl")
 launcher = joinpath(root, "runscripts", "boundary_array.sbatch")
+const ARRAY_TEST_OUTPUT_ROOT = mktempdir()
+atexit(() -> rm(ARRAY_TEST_OUTPUT_ROOT; recursive=true, force=true))
 
 include(joinpath(root, "core", "array_config.jl"))
 include(joinpath(root, "core", "array_metadata_io.jl"))
@@ -17,8 +19,14 @@ function load_task(task)
     end
 end
 
+function config()
+    cfg = include(base_config)
+    cfg[:output_root] = ARRAY_TEST_OUTPUT_ROOT
+    return cfg
+end
+
 @testset "array configuration" begin
-    base = include(base_config)
+    base = config()
     first_task = configure_array_task(copy(base), :Delta, [0.01, 0.02, 0.05, 0.1], 1, "123")
     second_task = configure_array_task(copy(base), :Delta, [0.01, 0.02, 0.05, 0.1], 2, "123")
     @test first_task[:Delta] == 0.01
@@ -27,12 +35,18 @@ end
     @test SliceSweep.sweep_grid(first_task) == SliceSweep.sweep_grid(second_task)
     @test SliceSweep.physical_parameters(2.0, first_task, 0.5).Delta == 0.01
     @test occursin("array123_Delta_0.01-0.1-4_task1", first_task[:run_name])
+    @test first_task[:output_root] == second_task[:output_root]
+    @test occursin(r"^boundary_search_array_\d{2}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}_123$", basename(first_task[:output_root]))
+    @test isdir(first_task[:output_root])
+    @test configure_array_task(copy(base), :Delta, [0.01, 0.02, 0.05, 0.1], 1, "123")[:output_root] ==
+        first_task[:output_root]
+    other_array = configure_array_task(copy(base), :Delta, [0.01, 0.02, 0.05, 0.1], 1, "124")
+    @test other_array[:output_root] != first_task[:output_root]
     @test first_task[:run_root_pointer_file] != second_task[:run_root_pointer_file]
     @test first_task[:global_stop_file] == base[:global_stop_file]
     @test_throws ErrorException configure_array_task(copy(base), :Delta, [0.1], 0, "123")
     @test_throws ErrorException configure_array_task(copy(base), :Delta, [0.1], 2, "123")
 
-    config() = include(base_config)
     @test configure_array_task(config(), :t1_fixed, [1.5], 1, "123")[:t1_fixed] == 1.5
     @test_throws ErrorException configure_array_task(config(), :t2_fixed, [1.5], 1, "123")
     @test_throws ErrorException configure_array_task(config(), :Delta, Float64[], 1, "123")
@@ -85,7 +99,7 @@ end
         text = read(joinpath(directory, "array_values.txt"), String)
         @test occursin("Array job ID: 123\nTask ID: 2\nFixed parameter: Delta\nThis task's value: 0.02\n", text)
         @test occursin("Planned values (task ID, value):\n1\t0.01\n2\t0.02\n3\t0.05\n4\t0.1\n", text)
-        cfg = include(base_config)
+        cfg = config()
         cfg[:sweep_parameter] = :Delta
         write_array_metadata(directory, configure_array_task(cfg, :rho, [1.0, 1.5], 2, "123"))
         text = read(joinpath(directory, "array_values.txt"), String)
@@ -98,11 +112,13 @@ end
     mktempdir() do directory
         mkpath(joinpath(directory, "runscripts"))
         master = joinpath(directory, "runscripts", "boundary_master.sbatch")
+        config = joinpath(directory, "array_task_config.jl")
         write(master, "printf '%s %s\\n' \"\$SLURM_ARRAY_TASK_ID\" \"\$1\"\n")
+        write(config, "nothing\n")
         withenv("BOUNDARY_SEARCH_DIR" => directory, "SLURM_SUBMIT_DIR" => root,
                 "SLURM_ARRAY_JOB_ID" => "123", "SLURM_ARRAY_TASK_ID" => "2") do
-            output = read(`bash $launcher $task_config`, String)
-            @test occursin("2 $task_config", output)
+            output = read(`bash $launcher $config`, String)
+            @test occursin("2 $config", output)
         end
     end
 end
