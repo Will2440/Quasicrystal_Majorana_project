@@ -25,6 +25,10 @@ end
 
 function validate_config(cfg::Dict{Symbol,Any})
     values = SliceSweep.sweep_grid(cfg)
+    for key in (:calc_invariant, :calc_lowest_evals)
+        get(cfg, key, true) isa Bool || error("$key must be boolean")
+    end
+    get(cfg, :calc_invariant, true) || error("Boundary search requires calc_invariant=true to classify phases")
     bounds = Float64.(cfg[:u_range])
     length(bounds) == 2 && all(isfinite, bounds) && bounds[1] < bounds[2] || error("u_range must have finite increasing bounds")
     for key in (:N, :x0_count, :n_lowest_evals, :kk_maxiter, :max_points_per_slice,
@@ -89,7 +93,9 @@ function evaluate_point(value::Float64, u::Float64, cfg, ctx)
     mu = u * params.mu_critical
     kappas = SliceSweep.kappas_for_delta(cfg, params.Delta)
     result = DynamicPhysics.evaluate_specloc_point(Int(cfg[:N]), [params.t1, params.t2], mu,
-        params.Delta, ctx.sequence, ctx.x0s, kappas; n_lowest_evals=Int(cfg[:n_lowest_evals]),
+        params.Delta, ctx.sequence, ctx.x0s, kappas;
+        calc_invariant=get(cfg, :calc_invariant, true), calc_lowest_evals=get(cfg, :calc_lowest_evals, true),
+        n_lowest_evals=Int(cfg[:n_lowest_evals]),
         kk_tol=cfg[:kk_tol], kk_maxiter=Int(cfg[:kk_maxiter]),
         topological_threshold=Float64(cfg[:topological_threshold]), topological_fraction=Float64(cfg[:topological_fraction]))
     result.phase_label in (0, 1) || error("classifier must return phase 0 or 1")
@@ -356,7 +362,8 @@ function run_search(cfg::Dict{Symbol,Any}; config_path="")
             while !isempty(queue)
                 check_stop(stop_files)
                 left, right = first(queue)
-                if abs(right.sweep_value - left.sweep_value) <= tolerance
+                                if abs(right.sweep_value - left.sweep_value) <= tolerance &&
+                                     abs(right.gap_count - left.gap_count) == 1
                     push!(onsets, bracket_row(left, right, parameter, "resolved"))
                     popfirst!(queue)
                     continue

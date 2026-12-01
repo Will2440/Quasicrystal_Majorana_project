@@ -1,0 +1,22 @@
+copy_boundary_data_without_slices() {
+  local source="/user/work/hb21877/Quasicrystal_Majorana_project/simulations/data_collection/hpc_compatible/boundary_search/runs/boundary_search_array_26-11-30-12-34-38_20516671"
+  local destination="${source}_no_slices"
+
+  if ! command -v rsync >/dev/null 2>&1; then
+    echo "Error: rsync is not available on this system." >&2
+    return 1
+  fi
+
+  if [[ ! -d "$source" ]]; then
+    echo "Error: source directory not found: $source" >&2
+    return 1
+  fi
+
+  if [[ -e "$destination" ]]; then
+    echo "Error: destination already exists: $destination" >&2
+    echo "Rename or remove it before running this function again." >&2
+    return 1
+  fi
+
+  rsync -a --exclude='slices/' -- "$source/" "$destination/"
+}
