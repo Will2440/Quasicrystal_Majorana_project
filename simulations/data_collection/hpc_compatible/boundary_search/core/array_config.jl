@@ -79,6 +79,15 @@ function configure_array_task(cfg::Dict{Symbol,Any}, parameter::Symbol, fixed_va
     else
         error("Unsupported sweep parameter: $(cfg[:sweep_parameter])")
     end
+    if haskey(cfg, :u_baseline_scale_factor)
+        factor = cfg[:u_baseline_scale_factor]
+        factor isa Real && isfinite(factor) && factor >= 1 ||
+            error("u_baseline_scale_factor must be finite and at least 1")
+        scale_parameter = parameter == :rho ? :Delta : parameter == :Delta ? :rho : nothing
+        scale_parameter === nothing || scale_parameter == cfg[:sweep_parameter] ||
+            error("u_baseline_scale_parameter must match the sweep parameter")
+        cfg[:u_baseline_scale_parameter] = scale_parameter
+    end
     if parameter == :rho
         rho = values[task_id]
         mode = cfg[:sweep_mode]

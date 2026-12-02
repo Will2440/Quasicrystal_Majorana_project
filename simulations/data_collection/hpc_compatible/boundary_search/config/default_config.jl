@@ -46,14 +46,14 @@ Dict{Symbol,Any}(
     :topological_threshold => 0.5,
     :topological_fraction => 0.5,
 
-    :u_baseline_points => 1_000_001,
+    :u_baseline_points => 10_001,
     :u_refine_points_per_prediction => 21,
     :transition_u_tol => 1e-4,
     :transition_max_refine_iters => 40,
     :rho_onset_tol => 0.01,
     :rho_onset_max_extra_slices => 1000,
     :Delta_onset_tol => 0.0001,
-    :Delta_onset_max_extra_slices => 1000,
+    :Delta_onset_max_extra_slices => 10_000,
     :max_points_per_slice => 1_000_000_000,
     :max_total_points => 100_000_000_000,
 
@@ -74,7 +74,7 @@ Dict{Symbol,Any}(
     :track_max_missed_slices => 1,
 
     :n_eval_workers => 24,
-    :progress_log_every_points => 100_000,
+    :progress_log_every_points => nothing,
     :blas_threads => 1,
     :global_stop_file => joinpath(boundary_dir, "STOP_REQUESTED"),
     :run_root_pointer_file => joinpath(boundary_dir, "runs", "latest_run_root.txt"),

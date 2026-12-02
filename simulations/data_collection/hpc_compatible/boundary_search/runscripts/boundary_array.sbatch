@@ -1,12 +1,12 @@
 #!/bin/bash
-#SBATCH --job-name=L500boundArr
+#SBATCH --job-name=uVarLTolCompL500boundArr
 #SBATCH --output=logs/boundary_array_%A_%a.out
 #SBATCH --error=logs/boundary_array_%A_%a.err
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=24
-#SBATCH --array=1-61
-#SBATCH --time=04:00:00
-#SBATCH --mem=50G
+#SBATCH --cpus-per-task=32
+#SBATCH --array=1-3
+#SBATCH --time=10:00:00
+#SBATCH --mem=100G
 
 set -euo pipefail
 

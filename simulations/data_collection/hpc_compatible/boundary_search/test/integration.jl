@@ -82,6 +82,17 @@ end
     end
 end
 
+@testset "progress logging intervals" begin
+    @test BoundarySearch.progress_log_interval(10_000, nothing) == 100
+    @test BoundarySearch.progress_log_interval(10_001, nothing) == 101
+    @test BoundarySearch.progress_log_interval(10_000, 500) == 500
+    @test BoundarySearch.progress_log_interval(0, nothing) == 1
+    @test_throws ErrorException BoundarySearch.progress_log_interval(100, 0)
+
+    cfg = include(joinpath(@__DIR__, "..", "config", "default_config.jl"))
+    @test cfg[:progress_log_every_points] === nothing
+end
+
 const classifier = Ref{Function}((rho, delta, u) -> 1)
 const received_kappas = Ref{Vector{Float64}}(Float64[])
 

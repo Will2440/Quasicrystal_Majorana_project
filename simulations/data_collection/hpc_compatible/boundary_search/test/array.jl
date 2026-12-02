@@ -56,6 +56,13 @@ end
     delta_config = config()
     delta_config[:sweep_parameter] = :Delta
     @test configure_array_task(delta_config, :t2_fixed, [3.0], 1, "123")[:t2_fixed] == 3.0
+    delta_fixed_scale = config()
+    delta_fixed_scale[:u_baseline_scale_factor] = 10.0
+    @test configure_array_task(delta_fixed_scale, :Delta, [0.1], 1, "123")[:u_baseline_scale_parameter] == :rho
+    rho_fixed_scale = config()
+    rho_fixed_scale[:sweep_parameter] = :Delta
+    rho_fixed_scale[:u_baseline_scale_factor] = 10.0
+    @test configure_array_task(rho_fixed_scale, :rho, [1.5], 1, "123")[:u_baseline_scale_parameter] == :Delta
     @test_throws ErrorException configure_array_task(delta_config, :Delta, [0.1], 1, "123")
     @test_throws ErrorException configure_array_task(config(), :rho, [2.0], 1, "123")
     delta_config[:t1_fixed] = 2.0
