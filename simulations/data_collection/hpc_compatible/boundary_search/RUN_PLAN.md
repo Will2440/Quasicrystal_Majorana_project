@@ -147,9 +147,38 @@ runscripts/submit_diagnostic_array.sh config/diagnostics/array_kappa_mu0_rho4_7_
   --partition=test --account=phys030424
 ```
 
-Compare the transition counts and physical-mu brackets across all kappa values at each rho, including the existing `1e-5` reference. Do not combine the kappas into one config. Proceed to the Step 3 skip comparison only after the rho-dependent kappa choice is sufficiently stable.
+Step 2.2 results:
 
-After this diagnostic, select a physically supported kappa prescription and apply it identically to the full-scan reference and skip-enabled runs. If `:delta_over_L` is selected, set that mode in every comparison config so kappa follows `2*Delta/N` across the Delta sweep; carry the same prescription into the full-window config. Then proceed to Step 3 and require the skip-enabled transitions to match the full-scan reference before using the optimization for production.
+| rho | kappa | Gaps / transitions |
+|---:|---:|---:|
+| 3.4 | `6.634e-6` | 51 / 101 |
+| 3.4 | `9.287e-6` | 49 / 97 |
+| 4.0 | `4.723e-6` | 43 / 85 |
+| 4.0 | `7.085e-6` | 38 / 75 |
+
+All four runs completed with no fallbacks or exclusions, all sampled points were baseline points, and the transition rows report `converged = true`; wall times were 23–25 seconds. At rho = 3.4, `6.634e-6` and the Step 2.1 value `7.961e-6` both give 51 gaps and share 96/101 transition brackets. At rho = 4.0, counts decline as kappa rises, so the endpoint still needs a closer sample near its mu=0 proxy. Full interpretation is in [FINDINGS.md](FINDINGS.md).
+
+### Step 2.3 — test spatial consistency at rho = 4.0
+
+The current boundary-search config evaluates one localiser position at the chain midpoint. This diagnostic uses three x0 positions over the central quarter of the N = 500 chain (`x0_alpha = 0.125`), with the same full-scan mu spacing and the rho = 4.0 mu=0 kappa proxy used in Step 2.1. The default 0.5 `topological_fraction` makes the phase label a majority vote; inspect pointwise `topo_fraction` and invariant ranges to detect disagreements rather than relying on the resulting gap count alone.
+
+```bash
+runscripts/submit_diagnostic_array.sh config/diagnostics/array_spatial_x0_rho4_3_positions.jl \
+  --partition=test --account=phys030424
+```
+
+For one kappa and three positions, `topo_fraction` is 0, 1/3, 2/3 or 1. Compare these values and `invariant_min`/`invariant_max` pointwise with the single-position run, then compare majority-vote transitions and gap counts. Individual x0 labels are not currently saved separately; if the aggregate shows material disagreement, add position-resolved diagnostics before expanding the search. Runtime should scale close to 3x the present ~25-second task, approximately 1–1.5 minutes. Hold the kappa midpoint and all Step 3 skip tests until this spatial check is interpreted.
+
+### Step 2.4 — rho = 4.0 kappa midpoint (pending Step 2.3)
+
+If the spatial check supports the center-only topology, run kappa = `2.9520365875e-6` (1.25x the mu=0 proxy), between the proxy result (52 gaps) and the 1.5x result (49 gaps), to refine where the count change occurs:
+
+```bash
+runscripts/submit_diagnostic_array.sh config/diagnostics/array_kappa_mu0_rho4_2_952e-6.jl \
+  --partition=test --account=phys030424
+```
+
+If the spatial check finds substantial disagreement, defer this single-position kappa comparison until the spatially representative phase-classification method is chosen. After the spatial and kappa checks, select a physically supported kappa prescription and apply it identically to the full-scan reference and skip-enabled runs. If `:delta_over_L` is selected, set that mode in every comparison config so kappa follows `2*Delta/N` across the Delta sweep; carry the same prescription into the full-window config. Then proceed to Step 3 and require the skip-enabled transitions to match the full-scan reference before using the optimization for production.
 
 ## 3. Measure whether trivial-interior skipping helps
 

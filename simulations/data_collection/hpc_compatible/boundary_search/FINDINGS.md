@@ -100,11 +100,36 @@ All four Step 2.1 runs had no fallbacks or exclusions, and all transition refine
 
 **Decision:** These results support continuing with a rho-dependent kappa guided by the mu=0 surface, while showing the boundary topology is still kappa-sensitive. Do not start the skip-efficiency comparison yet. The next test brackets the kappa response more finely around the current values and toward the `1e-5` reference.
 
+### Step 2.2 — refine the kappa bracket
+
+The four Step 2.2 runs again used full baseline scans at Delta = 0.02 and the `1.2e-4` physical-mu spacing cap. They completed without fallbacks or exclusions; every sampled point was a baseline point (`n_predictions = 0`), and the transition rows report `converged = true`. Wall times were 23–25 seconds.
+
+| rho | kappa | Gaps / transitions |
+|---:|---:|---:|
+| 3.4 | `6.634e-6` | 51 / 101 |
+| 3.4 | `9.287e-6` | 49 / 97 |
+| 4.0 | `4.723e-6` | 43 / 85 |
+| 4.0 | `7.085e-6` | 38 / 75 |
+
+At rho = 3.4, the count is flat at 51 for the `6.634e-6` and `7.961e-6` runs from Step 2.1; 96 of the 101 transition brackets overlap one-to-one. The `9.287e-6` result drops to 49 gaps but still shares 92 of 97 brackets with the `7.961e-6` run. This gives a promising locally stable range around `6.6e-6`–`8.0e-6`, though not a proof of physical correctness.
+
+At rho = 4.0, counts decline across the tested sequence: 52 at `2.362e-6`, 49 at `3.542e-6`, 43 at `4.723e-6`, and 38 at `7.085e-6`. Adjacent one-to-one bracket overlap is 96/97, 82/85, and 61/75, respectively. Thus most transitions remain in place between the first two samples despite three fewer gaps; topology changes become more substantial at larger kappa. Do not interpret the higher count at lower kappa as automatically more correct.
+
+**Decision:** The rho = 3.4 results are sufficiently consistent to stop adding kappa samples there for this diagnostic. Before the planned rho = 4.0 kappa midpoint, test whether the current one-position result is spatially representative. The search already accepts multiple localiser positions, and this higher-rho check could change the interpretation of the kappa sweep.
+
+### Spatial-consistency diagnostic
+
+The localiser supports multiple `x0` positions per sampled `(rho, Delta, mu, kappa)`. With multiple positions, the phase label is a vote: `topo_fraction` is the fraction of samples whose invariant exceeds the topological threshold, and the existing `topological_fraction = 0.5` setting classifies by majority. `invariant_min` and `invariant_max` are also stored per point. For one kappa and three positions, `topo_fraction` directly reports agreement as 0, 1/3, 2/3, or 1. Individual position labels are not separately persisted, so this first run screens for spatial sensitivity; if it finds meaningful disagreement, a position-resolved output would be the next improvement.
+
+Run one full-baseline diagnostic at rho = 4.0, Delta = 0.02 and the mu=0 kappa proxy (`2.362e-6`), matching the existing center-only run in every other setting. Use three positions over a central quarter of the chain (`x0_alpha = 0.125`; for N = 500 these are x0 = 187.5, 250, and 312.5). Compare pointwise `topo_fraction`/invariant ranges as well as majority-vote gap counts and transition brackets against the existing single-position output. This isolates position sampling from the kappa change.
+
+The existing baseline task took about 25 seconds. Three x0 values require roughly three localiser evaluations per point, so plan for approximately 1–1.5 minutes for this single task; actual scaling may vary. Do not interpret a changed majority-vote count alone as evidence of spatial variation: verify that `topo_fraction` is fractional near the affected transitions.
+
 ## Current interpretation and next test
 
 The resolution test shows that part of the high-rho falloff was numerical under-sampling. Kappa also strongly affects the detected topology, but the invariant sweep alone cannot tell which kappa is physically correct. In particular, stable counts at rho = 4.0 coexist with measurable transition movement, while rho = 3.4 changes topology close to `2*Delta/N`.
 
-The next test is a kappa-bracketing continuation at Delta = 0.02. At rho = 3.4, sample 1.25x and 1.75x the mu=0 proxy (`6.634e-6`, `9.287e-6`); at rho = 4.0, sample 2x and 3x (`4.723e-6`, `7.085e-6`). These points fill the gaps between the recent tests and the `1e-5` reference. Look for stability in both counts and transition positions, not the largest count. Only after a credible rho-dependent kappa range is established should the skip-efficiency comparison begin.
+The next test is the three-position rho = 4.0 spatial-consistency run. If it shows strong agreement, continue kappa bracketing with the planned midpoint at `2.952e-6`; if it reveals significant disagreement, first determine the spatial footprint and how consensus changes the transition map. In either case, keep skip-efficiency comparisons gated until the reference topology is spatially and physically credible. Do not select kappa by maximizing gap count.
 
 Once kappa is selected from that physical check, use one consistent prescription in the full-scan and skip-enabled comparisons. Require matching transitions before accepting skip settings for efficiency. Only then proceed to the full rho-Delta window. A lower-Delta continuation and the proposed gradient-predictive overhaul remain later goals, dependent on a clean reference dataset.
 
@@ -113,4 +138,5 @@ Once kappa is selected from that physical check, use one consistent prescription
 - Step 1: [`runs/diag_step_1/`](runs/diag_step_1/)
 - Step 2: [`runs/diag_step_2/`](runs/diag_step_2/)
 - Step 2.1: [`runs/diag_step_2.1/`](runs/diag_step_2.1/)
+- Step 2.2: [`runs/diag_step_2.2/`](runs/diag_step_2.2/)
 - Staged configs, submission commands, and resource guidance: [`RUN_PLAN.md`](RUN_PLAN.md)
