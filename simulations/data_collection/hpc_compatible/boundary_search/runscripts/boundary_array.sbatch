@@ -4,7 +4,7 @@
 #SBATCH --error=logs/boundary_array_%A_%a.err
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=32
-#SBATCH --array=1-61
+#SBATCH --array=1-N
 #SBATCH --time=24:00:00
 #SBATCH --mem=100G
 
