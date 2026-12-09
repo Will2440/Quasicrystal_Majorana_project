@@ -138,17 +138,23 @@ Both runs used full baseline scans with no fallback or exclusions; all sampled p
 
 For the three-position scan, `topo_fraction` was fractional at 127/57,084 sampled points (0.22%): 45 points were 1/3 topological and 82 were 2/3. The majority label differed from the center-only result at just four points: three center-topological points became majority-trivial, while one center-trivial point became majority-topological. All 103 center-only transition brackets match one-to-one with the spatial-majority scan. Of the 127 fractional points, 119 are within two baseline mu spacings of a center-only transition; the remainder are still within 0.00162 in mu of a transition.
 
-The spatial scan adds one gap (two transitions) near mu = 6.03446. It is only a single sampled topological point: the neighboring sampled points at approximately 6.03434 and 6.03458 are majority-trivial, so the two transition brackets meet at the intervening sample. This is evidence of localized spatial sensitivity, not a resolved physical gap. The center-only classification is otherwise highly representative on this grid; broad spatial disagreement is not evident.
+On the full-window grid, the spatial scan's one additional gap (two transitions) near mu = 6.03446 appeared as a single majority-topological sample, with majority-trivial samples immediately on either side. The narrow local refinement below resolves whether that was just coarse-grid aliasing.
 
 The kappa midpoint gives 49 gaps / 97 transitions, matching the `3.542e-6` run at both count and all 97 transition brackets. The proxy result has three more gaps, though its 97 common brackets overlap the midpoint run. This suggests a single-position stability plateau from about `2.952e-6` to `3.542e-6`; it does not establish which topology is physically correct or settle the spatially marginal feature.
 
-**Decision:** Resolve the one-sample spatial-majority island with a narrow, finer-mu scan at the same rho, kappa and three x0 positions before deciding whether to retain it. Keep skipping gated; then test multi-position behavior at the candidate kappa plateau if the local feature persists.
+### Step 2.5 results — fine local spatial scan
+
+The local scan covered mu = 6.03243–6.03700 at rho = 4.0, kappa = `2.362e-6`, with the same three x0 positions. It evaluated 301 baseline points, with no predictions, exclusions or fallbacks, and took 11.4 seconds.
+
+The second majority-topological island persists over nine fine-grid samples from mu = 6.034348 to 6.034470; its transition centers are approximately 6.034340 and 6.034477, a width of about `1.37e-4`. The first nearby island also appears, over 16 samples from 6.032673 to 6.032902. Both islands have `topo_fraction = 2/3` throughout: two sampled x0 positions classify them as topological and one as trivial. Thus the feature is not merely a one-bin mu-grid artifact, but neither is it unanimous across the tested central positions. It is a narrow, spatially nonuniform region.
+
+**Decision:** Increase the spatial sample to five positions over the same central quarter and repeat this local scan. This checks whether the two-of-three result is stable when two additional positions are included. Keep the one-point interpretation provisional for production, and keep skip-efficiency testing gated until the spatial consensus and kappa choice are settled.
 
 ## Current interpretation and next test
 
 The resolution test shows that part of the high-rho falloff was numerical under-sampling. Kappa also strongly affects the detected topology, but the invariant sweep alone cannot tell which kappa is physically correct. In particular, stable counts at rho = 4.0 coexist with measurable transition movement, while rho = 3.4 changes topology close to `2*Delta/N`.
 
-The next test is a finer local scan around the one-point island at rho = 4.0, kappa = `2.362e-6`, using the same three x0 positions and physical-mu spacing of `2e-5`. If the feature collapses or shifts with the finer grid, treat it as unresolved rather than a confirmed gap. If it persists over multiple points, follow with a three-position scan at the `2.952e-6` midpoint to check the candidate kappa plateau. Keep skip-efficiency comparisons gated until this spatial sensitivity is understood. Do not select kappa by maximizing gap count.
+The next test is the five-position version of the local rho = 4.0 scan at kappa = `2.362e-6`, using the same `2e-5` physical-mu spacing. Inspect the vote fraction across both narrow islands. If the majority result changes when two positions are added, retain position-resolved checks for any production setup; if it is stable, test the candidate `2.952e-6` kappa plateau with multiple x0 positions. Keep skip-efficiency comparisons gated until spatial sensitivity is understood. Do not select kappa by maximizing gap count.
 
 Once kappa is selected from that physical check, use one consistent prescription in the full-scan and skip-enabled comparisons. Require matching transitions before accepting skip settings for efficiency. Only then proceed to the full rho-Delta window. A lower-Delta continuation and the proposed gradient-predictive overhaul remain later goals, dependent on a clean reference dataset.
 
@@ -159,4 +165,5 @@ Once kappa is selected from that physical check, use one consistent prescription
 - Step 2.1: [`runs/diag_step_2.1/`](runs/diag_step_2.1/)
 - Step 2.2: [`runs/diag_step_2.2/`](runs/diag_step_2.2/)
 - Steps 2.3–2.4: [`runs/diag_step_2.3_2.4/`](runs/diag_step_2.3_2.4/)
+- Step 2.5: [`runs/diag_step_2.5/`](runs/diag_step_2.5/)
 - Staged configs, submission commands, and resource guidance: [`RUN_PLAN.md`](RUN_PLAN.md)

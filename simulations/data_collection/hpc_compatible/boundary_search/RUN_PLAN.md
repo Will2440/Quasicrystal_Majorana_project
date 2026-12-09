@@ -171,16 +171,20 @@ Step 2.3 result: the three-position run reports 53 gaps / 105 transitions, versu
 
 Step 2.4 result: the rho = 4.0 center-only midpoint at `2.952e-6` gives 49 gaps / 97 transitions, matching the `3.542e-6` run at all 97 transition brackets. The `2.362e-6` proxy gives 52 gaps / 103 transitions, with 97 brackets shared with the midpoint. This suggests a candidate count-and-position plateau from `2.952e-6` to `3.542e-6`, but the spatially sensitive one-point feature still needs resolution. Full analysis is in [FINDINGS.md](FINDINGS.md).
 
-### Step 2.5 — refine the spatial-majority one-point island
+### Step 2.5 results — fine local spatial scan
 
-Resolve the extra single-sample majority-topological island around mu = 6.03446 using the same three x0 positions, kappa and physical parameters, but a narrow scan with `2e-5` maximum mu spacing. This tests whether it persists across multiple points instead of relying on the full-window grid’s single sampled point.
+The three-position local scan covered mu = 6.03243–6.03700 with 301 baseline points, `2e-5` maximum mu spacing, no exclusions/fallbacks and a wall time of 11.4 seconds. It resolves two majority-topological intervals: mu = 6.032673–6.032902 (16 samples) and 6.034348–6.034470 (9 samples). Both have `topo_fraction = 2/3` throughout, so one of the three x0 positions disagrees. The second interval has width about `1.37e-4`; it is not just a single-grid-point artifact, but it is narrow and spatially nonuniform. See [FINDINGS.md](FINDINGS.md).
+
+### Step 2.6 — check spatial-vote stability with five x0 positions
+
+Repeat the same local scan with five positions across the central quarter (N = 500, x0 = 187.5, 218.75, 250, 281.25, 312.5). This adds two interior positions while keeping rho, Delta, kappa, mu range and physical-mu spacing fixed.
 
 ```bash
-runscripts/submit_diagnostic_array.sh config/diagnostics/array_spatial_refine_gap_rho4.jl \
+runscripts/submit_diagnostic_array.sh config/diagnostics/array_spatial_refine_gap_rho4_5_positions.jl \
   --partition=test --account=phys030424
 ```
 
-If the island persists over multiple refined points, run a three-position scan at the `2.952e-6` midpoint before selecting the rho = 4.0 reference. If it vanishes or shifts, treat it as unresolved sensitivity and reassess the x0 range/consensus rather than counting it as a stable gap. Keep Step 3 gated until this is understood. After the spatial and kappa checks, select a physically supported kappa prescription and apply it identically to the full-scan reference and skip-enabled runs. If `:delta_over_L` is selected, set that mode in every comparison config so kappa follows `2*Delta/N` across the Delta sweep; carry the same prescription into the full-window config. Then proceed to Step 3 and require the skip-enabled transitions to match the full-scan reference before using the optimization for production.
+Compare vote fractions over the two local intervals with the three-position result. If the majority changes when x0 positions are added, add position-resolved diagnostics before choosing a production consensus rule. If the result is stable, test the candidate `2.952e-6` kappa plateau with multiple x0 positions. Keep Step 3 gated until spatial behavior and the physically supported kappa prescription are established. Then apply the same prescription to full-scan and skip-enabled runs, and require matching transitions before using skipping for production.
 
 ## 3. Measure whether trivial-interior skipping helps
 
