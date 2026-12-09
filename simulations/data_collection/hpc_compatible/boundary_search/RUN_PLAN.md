@@ -16,7 +16,7 @@ Diagnostic tasks use the dedicated `runscripts/boundary_diagnostic_array.sbatch`
 
 The previous `array_task_config_uVarLTol.jl` run requested 32 CPUs and 24 hours. In the logs, planned slices of about 1,000,000 points took roughly 2–3 minutes, while slices of about 6,200,000 points took roughly 17–23 minutes. Thirteen available task logs ended with Slurm time-limit cancellations; task 14 was still progressing beyond 21 hours in the captured logs. That run used a 1,000,001-point baseline with scaling, whereas these diagnostic configs use 10,001 baseline points and a physical-mu spacing cap.
 
-Step 1 measured actual per-task wall times of about 14–28 seconds, including storage, for 10,001–57,084 baseline points. This supports a 15-minute default for one-Delta and short comparison jobs. Allow **2 hours** for the full-window and lower-Delta continuation arrays to cover onset probes and task-to-task variation. Override the default by adding `--time=02:00:00` after the config path in those submit commands. These are conservative wall-time caps, not expected runtimes. Override resources if your scheduler/account requires it, and compare actual `elapsed_seconds` and progress logs before expanding the allocations.
+Step 1 measured actual per-task wall times of about 14–37 seconds, including storage, for 10,001–114,166 baseline points. This supports a 15-minute default for one-Delta and short comparison jobs. Allow **2 hours** for the full-window and lower-Delta continuation arrays to cover onset probes and task-to-task variation. Override the default by adding `--time=02:00:00` after the config path in those submit commands. These are conservative wall-time caps, not expected runtimes. Override resources if your scheduler/account requires it, and compare actual `elapsed_seconds` and progress logs before expanding the allocations.
 
 Load Julia 1.10.3 and submit from `simulations/data_collection/hpc_compatible/boundary_search`:
 
@@ -47,29 +47,29 @@ The first run uses 10,001 points uniform in `u`. The second caps physical `mu` s
 
 Step 1 results:
 
-| rho | Uniform `u`, 10,001 points | `mu` spacing <= `2.4e-4` | `mu` spacing <= `1.2e-4` |
-| ---: | ---: | ---: | ---: |
-| 3.4 | 46 | 47 | 47 |
-| 3.6 | 40 | 44 | — |
-| 3.8 | 32 | 38 | — |
-| 4.0 | 25 | 31 | 32 |
+| rho | Uniform `u`, 10,001 points | `mu` spacing <= `2.4e-4` | `mu` spacing <= `1.2e-4` | `mu` spacing <= `6e-5` |
+| ---: | ---: | ---: | ---: | ---: |
+| 3.4 | 46 | 47 | 47 | — |
+| 3.6 | 40 | 44 | — | — |
+| 3.8 | 32 | 38 | — | 38 |
+| 4.0 | 25 | 31 | 32 | 32 |
 
-The coarser uniform-`u` grid increasingly undercounts toward high rho. Physical-mu spacing recovers gaps, but the finer check still adds one at rho 4.0. The transition table locates this additional narrow phase interval at approximately `mu=6.03272–6.03284`, comparable to the `1.2e-4` grid spacing. Resolution therefore explains part of the apparent dropoff; the remaining decrease from 47 gaps at rho 3.4 to 32 at rho 4.0 is still present in these endpoint checks and needs converged data before interpretation.
+The coarser uniform-`u` grid increasingly undercounts toward high rho. Physical-mu spacing recovers gaps, including one narrow interval at rho 4.0 near `mu=6.03272–6.03284`. The extra-fine run keeps the counts at 38 (rho 3.8) and 32 (rho 4.0). At rho 3.8, all 75 transition brackets overlap the `2.4e-4` result; at rho 4.0, all 63 overlap the `1.2e-4` result. Thus, the extra interval persists; counts are directly stable from `1.2e-4` to `6e-5` at rho 4.0 and from `2.4e-4` to `6e-5` at rho 3.8. Use `1.2e-4` as the working spacing for the next comparisons; no additional halving is indicated by these tests.
 
-Before Step 2, submit one additional high-rho check at half the finest spacing so the narrow interval is sampled by more than one baseline step:
+The completed extra-fine check was:
 
 ```bash
 runscripts/submit_diagnostic_array.sh config/diagnostics/array_mu_extra_fine_validation.jl \
   --partition=test --account=phys030424
 ```
 
-This tests rho 3.8 and 4.0 with `mu_baseline_spacing_max=6e-5`. If counts and transition locations agree with the `1.2e-4` results within the recorded transition brackets, use `1.2e-4` for subsequent comparisons. If the count or transitions change again, halve the spacing for a small check before proceeding. The supplied full-window and lower-Delta configs now start at `1.2e-4`; update their spacing and the kappa comparison together if the extra-fine test requires it.
+Resolution explains some of the apparent dropoff, but the remaining decrease from 47 gaps at rho 3.4 to 32 at rho 4.0 persists at the tested resolutions. Step 2 can now test kappa without changing the mu spacing. The supplied kappa, full-window, and lower-Delta configs all use `1.2e-4`.
 
 The spacing cap is useful here because the archived `mu_critical` range is about 2.0–5.71: a fixed `u` grid gives progressively coarser physical-`mu` spacing as rho rises. For the full array, the cap causes the baseline target to rise only as needed for this physical spacing, rather than starting at one million points everywhere.
 
 ## 2. Compare kappa after choosing a converged mu grid
 
-After the extra-fine resolution check establishes the working spacing, use the fixed-kappa result at that spacing as the reference. The supplied kappa comparison uses `1.2e-4`; update it too if the extra-fine result requires a smaller spacing. Compare it with the alternative prescription:
+Use the fixed-kappa `1.2e-4` results as the reference and compare them with the alternative prescription:
 
 ```bash
 runscripts/submit_diagnostic_array.sh config/diagnostics/array_kappa_delta_over_L.jl \
