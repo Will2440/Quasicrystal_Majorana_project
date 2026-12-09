@@ -78,6 +78,31 @@ runscripts/submit_diagnostic_array.sh config/diagnostics/array_kappa_delta_over_
 
 Both use Delta = 0.02 and the same rho values and physical-mu spacing. The alternative uses `kappa_mode=:delta_over_L`, which gives `kappa=8e-5` for N = 500 at this Delta. Inspect whether counts and transition locations are stable. Do not combine multiple kappas into one `kappas` vector for this comparison: the classifier aggregates the invariant results across those samples.
 
+### Step 2 results and follow-up
+
+The `delta_over_L` run completed without fallbacks or exclusions, but its results differ strongly from the fixed `kappa=1e-5` reference:
+
+| rho | `kappa=1e-5` gaps / transitions | `kappa=8e-5` gaps / transitions |
+| ---: | ---: | ---: |
+| 3.4 | 47 / 93 | 20 / 38 |
+| 4.0 | 32 / 63 | 13 / 24 |
+
+Both use the same physical-mu resolution and the same rho/Delta points, so this change is not explained by the scan grid. The classification at the low-mu edge also flips, indicating a substantial change in the detected phase structure rather than small boundary shifts. Do not choose a production kappa or start the skip comparison yet.
+
+Bracket the response with separate single-kappa runs at the same two rho endpoints:
+
+```bash
+runscripts/submit_diagnostic_array.sh config/diagnostics/array_kappa_user_2e-5.jl \
+  --partition=test --account=phys030424
+
+runscripts/submit_diagnostic_array.sh config/diagnostics/array_kappa_user_4e-5.jl \
+  --partition=test --account=phys030424
+```
+
+These add `kappa=2e-5` and `4e-5` between the existing `1e-5` and `8e-5` results. Look for an adjacent-kappa range where gap counts and transition brackets are stable at both rho values. If neither midpoint approaches a stable range, use the results to choose a narrower follow-up bracket rather than proceeding with an arbitrary kappa.
+
+Only after reviewing the kappa response should Step 3 run. Set its full-scan and skip-enabled configs to the selected kappa so the skipping comparison remains controlled; also carry that kappa into the full-window config.
+
 ## 3. Measure whether trivial-interior skipping helps
 
 These runs sweep four linearly spaced Delta values from 0.03 to 0.02. The first three provide tracking history; the last reaches the common comparison point. The full-scan reference and skip-enabled runs use the same physical-mu spacing and kappa.
