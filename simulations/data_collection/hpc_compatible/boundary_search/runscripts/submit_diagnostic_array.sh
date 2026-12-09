@@ -51,4 +51,4 @@ mkdir -p logs
 export BOUNDARY_SEARCH_DIR="$BOUNDARY_DIR"
 echo "Submitting $CONFIG_PATH with Slurm array 1-$ARRAY_COUNT"
 exec sbatch --array="1-$ARRAY_COUNT" "${SBATCH_OPTIONS[@]}" \
-  "$BOUNDARY_DIR/runscripts/boundary_array.sbatch" "$CONFIG_PATH"
+  "$BOUNDARY_DIR/runscripts/boundary_diagnostic_array.sbatch" "$CONFIG_PATH"

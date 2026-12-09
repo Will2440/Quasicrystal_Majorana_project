@@ -6,13 +6,25 @@ This plan diagnoses the decrease in `N_gaps` with increasing rho at common Delta
 
 The diagnostic configs are automatically submitted with the correct array bounds by `runscripts/submit_diagnostic_array.sh`: it evaluates each config in count-only mode, reads the length of its `fixed_values`, and submits `--array=1-N`. It does not launch a simulation during this count pass. This helper supports only configs under `config/diagnostics/`; other array configs still require a manual `--array` value. Optional arguments after the config path are forwarded to `sbatch`, so you can set the partition/account there. The lower-level `boundary_array.sbatch` launcher itself does not infer a range.
 
+Diagnostic tasks use the dedicated `runscripts/boundary_diagnostic_array.sbatch` allocation:
+
+| Resource | Default | Rationale |
+| --- | ---: | --- |
+| CPUs per task | 12 | Reduces per-task CPU demand for queue placement; Julia uses these as threads and the evaluator caps concurrent workers to the thread count. |
+| Wall time | 30 minutes | Intended for the one-Delta and short skip-comparison diagnostics; longer continuation runs override it below. |
+| Memory | 100 GB | Retains the existing conservative memory ceiling; the workload uses sparse matrices, but no diagnostic-run memory profile is available yet. |
+
+The previous `array_task_config_uVarLTol.jl` run requested 32 CPUs and 24 hours. In the logs, planned slices of about 1,000,000 points took roughly 2–3 minutes, while slices of about 6,200,000 points took roughly 17–23 minutes. Thirteen available task logs ended with Slurm time-limit cancellations; task 14 was still progressing beyond 21 hours in the captured logs. That run used a 1,000,001-point baseline with scaling, whereas these diagnostic configs use 10,001 baseline points and a physical-mu spacing cap, with the largest exact-resolution checks still only tens of thousands of baseline points. The one-Delta and skip diagnostics should therefore be much shorter than 24 hours, even with 12 rather than 32 allocated CPUs.
+
+Allow **2 hours** for the full-window and lower-Delta continuation arrays to cover onset probes and task-to-task variation. Override the default by adding `--time=02:00:00` after the config path in those submit commands. These are conservative wall-time caps, not expected runtimes; no diagnostic run has yet been timed on the cluster. Override resources if your scheduler/account requires it, and compare actual `elapsed_seconds` and progress logs before expanding the allocations.
+
 Load Julia 1.10.3 and submit from `simulations/data_collection/hpc_compatible/boundary_search`:
 
 ```bash
 module load languages/julia/1.10.3
 ```
 
-The commands below use the repository's example `compute` partition and `phys030424` account. Replace those with the allocation for your cluster if needed. Adjust the resources in `runscripts/boundary_array.sbatch` for the diagnostic or production workload. The helper creates `logs/` before submission. Do not edit a config after its Slurm array has been submitted.
+The commands below use the repository's example `compute` partition and `phys030424` account. Replace those with the allocation for your cluster if needed. The helper creates `logs/` before submission. Do not edit a config after its Slurm array has been submitted.
 
 Each task writes its effective config, planned fixed values, slice summaries, transition tables and onset brackets below `runs/`. Diagnostic configs also write per-slice `point_results.csv`, `predictions.csv` and `excluded_intervals.csv`. Compact production outputs keep equivalent tables in JLD2.
 
@@ -78,7 +90,7 @@ Do this after selecting the mu resolution, kappa, and skip settings from the dia
 
 ```bash
 runscripts/submit_diagnostic_array.sh config/diagnostics/array_full_window_calibrated.jl \
-  --partition=compute --account=phys030424
+  --partition=compute --account=phys030424 --time=02:00:00
 ```
 
 Monitor each task's `slice_summary.csv` and `onset_brackets.csv`; pending brackets mean the run did not fully resolve those frontiers. The `0.001` onset tolerance is retained because multi-count brackets continue to be refined to a single-count change by the search logic.
@@ -89,7 +101,7 @@ Run this separately after the original window has passed the resolution and kapp
 
 ```bash
 runscripts/submit_diagnostic_array.sh config/diagnostics/array_lower_delta_continuation.jl \
-  --partition=compute --account=phys030424
+  --partition=compute --account=phys030424 --time=02:00:00
 ```
 
 This is a pilot continuation, not a replacement for the full-rho dataset. Extend the rho list only if the resulting counts and onset brackets justify it.
