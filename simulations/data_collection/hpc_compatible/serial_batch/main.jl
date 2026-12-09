@@ -102,7 +102,7 @@ function read_parameters(params_path::String)
 end
 
 # Choose the .dat file and which row to run
-params_filename = "params_slopes_N10000_literal_0.61803_phason_0.61803-1-0.61803_mapto(2, 1)_20261120090708_s0.6180339887498948_t0.001_Ns64_mu1_d1_t11_t21_slope1_p1_Ns2-5000-64_mus0.0-3.0-31_D0.05-0.05-1_t11.0-1.0-1_t21.5-1.5-1.dat"
+params_filename = "params_slopes_N10000_literal_0.61803_phason_0.61803-1-0.61803_mapto(2, 1)_20261203140651_s0.6180339887498948_t0.001_Ns1_mu8_d1_t11_t21_slope1_p1_Ns500-500-1_mus0.0-3.0-1201_D0.05-0.05-1_t11.0-1.0-1_t21.5-1.5-1.dat"
 params_dat_path = joinpath(project_root, "batch_params", "param_sets", params_filename)
 
 
@@ -138,7 +138,7 @@ sequence_name = p.sequence_names[1]
 BigFloat_precision = 256
 
 ## Set chunk size for data saving
-chunk_size = 1
+chunk_size = 1000
 
 ## Set eta and omega_range for spectral function calculation
 eta = 0.1
@@ -147,11 +147,13 @@ omega_range = collect(-3.0:0.1:3.0)
 ## For spectral localiser
 alpha = 0.125 / 2
 N = N_range[1]
-x0s = collect(range(N/2 - alpha * N, N/2 + alpha * N, length=5))
+# x0s = collect(range(N/2 - alpha * N, N/2 + alpha * N, length=5))
 # x0s = [N/2]
+x0s = collect(235.0:1.0:265.0)
 
-kappas =  [1e-4] #collect(exp.(range(log(1e-6), log(1e-1), length=10))) # [10^-2.5]
 
+kappas = 10 .^ range(log10(1e-10), log10(1e+2); length=301)
+n_lowest_evals = 4
 
 
 
@@ -258,7 +260,7 @@ opts = get_user_options()
 precision_label = opts.calc_precision == :hp ? "hp" :
                   opts.calc_precision == :np ? "np" : "arpack"
 
-project_name = "Ns_largetest"
+project_name = "specloc_app_data"
 
 # Save under serial_batch/results/
 root_path = joinpath(project_root, "results", precision_label, project_name)

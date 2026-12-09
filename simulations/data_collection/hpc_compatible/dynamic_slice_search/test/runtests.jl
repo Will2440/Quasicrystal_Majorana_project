@@ -15,8 +15,8 @@ sample(mu, phase; gap=0.1) = (mu=Float64(mu), phase_label=Int(phase), gap_min=Fl
     cfg = Dict{Symbol,Any}(:N => 500, :kappas => [1e-4, 2e-4])
     @test SliceSweep.kappas_for_delta(cfg, 0.1) == [1e-4, 2e-4]
     cfg[:kappa_mode] = :delta_over_L
-    @test SliceSweep.kappas_for_delta(cfg, 1.0) == [0.002]
-    @test SliceSweep.kappas_for_delta(cfg, 0.001) == [2e-6]
+    @test SliceSweep.kappas_for_delta(cfg, 1.0) == [0.004]
+    @test SliceSweep.kappas_for_delta(cfg, 0.001) == [4e-6]
     @test SliceSweep.kappas_for_delta(cfg, 0.0) == [0.0]
     @test_throws ErrorException SliceSweep.kappas_for_delta(cfg, -0.1)
     cfg[:N] = 0
@@ -51,8 +51,8 @@ Core.eval(Main, point_function)
     ctx = (N=500, gamma=0.5, fixed_mu_critical=2.5, sequence=[1], x0s=[1.0],
         n_lowest_evals=2, kk_tol=1e-8, kk_maxiter=10, topological_threshold=0.5, topological_fraction=0.5)
     point = evaluate_point(0.1, 0.4, cfg, ctx)
-    @test DynamicPhysics.received_kappas[] == [0.0002]
-    @test point.kappa_mode == "delta_over_L" && parse(Float64, point.kappa_values) == 0.0002
+    @test DynamicPhysics.received_kappas[] == [0.0004]
+    @test point.kappa_mode == "delta_over_L" && parse(Float64, point.kappa_values) == 0.0004
     point = evaluate_point(0.0, 0.4, cfg, ctx)
     @test DynamicPhysics.received_kappas[] == [0.0]
     cfg[:kappa_mode] = :user_defined
@@ -64,7 +64,7 @@ Core.eval(Main, point_function)
     cfg[:Delta] = 0.05
     cfg[:kappa_mode] = :delta_over_L
     evaluate_point(1.5, 0.4, cfg, ctx)
-    @test DynamicPhysics.received_kappas[] == [0.0001]
+    @test DynamicPhysics.received_kappas[] == [0.0002]
 end
 
 @testset "Sweep parameters" begin

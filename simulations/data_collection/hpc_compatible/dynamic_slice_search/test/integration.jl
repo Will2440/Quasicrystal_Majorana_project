@@ -77,8 +77,8 @@ end
                     @test all(==(1.5), summary.rho)
                     @test summary.Delta[1:2] ≈ [0.2, 0.0]
                     @test all(==("delta_over_L"), summary.kappa_mode)
-                    @test parse.(Float64, string.(summary.kappa_values)) ≈ summary.Delta ./ cfg[:N]
-                    @test all(==(0.05), points.kappa_values)
+                    @test parse.(Float64, string.(summary.kappa_values)) ≈ 2 .* summary.Delta ./ cfg[:N]
+                    @test all(==(0.1), points.kappa_values)
                     @test summary.n_baseline[1:2] == [9, 17]
                     @test all(summary.Delta .== summary.sweep_value)
                     @test length(unique(summary.mu_critical)) == 1

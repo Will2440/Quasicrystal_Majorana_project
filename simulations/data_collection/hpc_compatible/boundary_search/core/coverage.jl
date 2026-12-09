@@ -1,6 +1,25 @@
 module BoundaryCoverage
 
-export plan_grid, baseline_point_count
+export plan_grid, baseline_point_count, scaled_baseline_point_count
+
+function scaled_baseline_point_count(count::Integer, parameter::Symbol, value::Real,
+                                     reference::Real, factor::Real)
+    count >= 3 || error("u_baseline_points must be at least 3")
+    parameter in (:rho, :Delta) || error("u_baseline_scale_parameter must be :rho or :Delta")
+    isfinite(value) && value > 0 || error("Baseline scaling value must be finite and positive")
+    isfinite(reference) && reference > 0 || error("Baseline scaling reference must be finite and positive")
+    isfinite(factor) && factor >= 1 || error("u_baseline_scale_factor must be finite and at least 1")
+    exponent = parameter == :Delta ?
+        log10(reference) - log10(value) :
+        log10(value) - log10(reference)
+    parameter == :Delta && exponent < 0 &&
+        error("Baseline scaling value moved opposite to the Delta sweep direction")
+    (exponent == 0 || factor == 1) && return count
+    log_scaled_count = log(Float64(count)) + exponent * log(Float64(factor))
+    log_scaled_count < log(Float64(typemax(Int))) ||
+        error("Scaled u_baseline_points exceeds the maximum supported integer")
+    return max(3, round(Int, exp(log_scaled_count)))
+end
 
 function baseline_point_count(bounds, count::Integer, mu_critical::Real, max_mu_spacing)
     max_mu_spacing === nothing && return count

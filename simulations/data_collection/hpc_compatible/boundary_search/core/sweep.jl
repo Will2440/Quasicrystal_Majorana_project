@@ -18,7 +18,7 @@ function kappas_for_delta(cfg, delta::Real)
         length_sites = cfg[:N]
         length_sites isa Integer && length_sites > 0 || error("N must be a positive integer for kappa_mode=:delta_over_L")
         isfinite(delta) && delta >= 0 || error("Delta must be finite and nonnegative for kappa_mode=:delta_over_L")
-        return [Float64(delta) / length_sites]
+        return [2 * Float64(delta) / length_sites]
     end
     error("Unknown kappa_mode: $mode (expected :user_defined or :delta_over_L)")
 end

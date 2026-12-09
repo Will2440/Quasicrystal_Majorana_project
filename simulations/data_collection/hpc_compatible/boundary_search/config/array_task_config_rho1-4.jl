@@ -2,7 +2,7 @@ include(joinpath(@__DIR__, "..", "core", "array_config.jl"))
 
 base_config = joinpath(@__DIR__, "default_config.jl")
 fixed_parameter = :rho
-fixed_values = collect(1.0:0.05:4.0)
+fixed_values = [2.0] #collect(1.0:0.05:4.0)
 
 cfg = include(base_config)
 cfg isa Dict{Symbol,Any} || error("Base configuration must return a Dict{Symbol,Any}")
@@ -23,6 +23,7 @@ merge!(cfg, Dict{Symbol,Any}(
     :Delta_spacing_mode => :exponential,  # :linear or :exponential
     :Delta_exponential_concentration => 4.0,
     :u_range => (0.0, 1.2),
+    :u_baseline_points => 1_001,
 ))
 
 task_id = parse(Int, ENV["SLURM_ARRAY_TASK_ID"])

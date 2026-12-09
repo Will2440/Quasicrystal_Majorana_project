@@ -18,11 +18,20 @@ include(joinpath(ROOT, "core", "array_metadata_io.jl"))
 include(joinpath(ROOT, "core", "storage.jl"))
 
 using .TransitionTracking: EdgeTrack, predict_edges, update_tracks!, predicted_exclusions
-using .BoundaryCoverage: plan_grid, baseline_point_count
+using .BoundaryCoverage: plan_grid, baseline_point_count, scaled_baseline_point_count
 using .BoundaryStorage: validate_storage_mode, save_slice_data, save_run_snapshot
 
 struct SearchStop <: Exception
     reason::String
+end
+
+function progress_log_interval(planned_points::Integer, configured_interval)
+    if configured_interval !== nothing
+        configured_interval isa Integer && configured_interval > 0 ||
+            error("progress_log_every_points must be nothing or a positive integer")
+        return Int(configured_interval)
+    end
+    return max(1, cld(max(planned_points, 1), 100))
 end
 
 function validate_config(cfg::Dict{Symbol,Any})
@@ -34,15 +43,25 @@ function validate_config(cfg::Dict{Symbol,Any})
     bounds = Float64.(cfg[:u_range])
     length(bounds) == 2 && all(isfinite, bounds) && bounds[1] < bounds[2] || error("u_range must have finite increasing bounds")
     for key in (:N, :x0_count, :n_lowest_evals, :kk_maxiter, :max_points_per_slice,
-                :max_total_points, :n_eval_workers, :progress_log_every_points, :blas_threads,
+                :max_total_points, :n_eval_workers, :blas_threads,
                 :momentum_min_history, :confidence_min_history, :track_max_missed_slices)
         cfg[key] isa Integer && cfg[key] > 0 || error("$key must be a positive integer")
     end
+    progress_log_interval(1, get(cfg, :progress_log_every_points, nothing))
     for key in (:transition_max_refine_iters, :audit_points_per_interval,
                 :rho_onset_max_extra_slices, :Delta_onset_max_extra_slices)
         cfg[key] isa Integer && cfg[key] >= 0 || error("$key must be a nonnegative integer")
     end
     cfg[:u_baseline_points] isa Integer && cfg[:u_baseline_points] >= 3 || error("u_baseline_points must be at least 3")
+    scale_parameter = get(cfg, :u_baseline_scale_parameter, nothing)
+    if scale_parameter !== nothing
+        scale_parameter in (:rho, :Delta) || error("u_baseline_scale_parameter must be :rho, :Delta, or nothing")
+        scale_parameter == SliceSweep.sweep_parameter(cfg) ||
+            error("u_baseline_scale_parameter must match the sweep parameter")
+        factor = get(cfg, :u_baseline_scale_factor, nothing)
+        factor isa Real && isfinite(factor) && factor >= 1 ||
+            error("u_baseline_scale_factor must be finite and at least 1")
+    end
     validate_storage_mode(get(cfg, :storage_mode, :verbose))
     spacing = get(cfg, :mu_baseline_spacing_max, nothing)
     spacing === nothing || (spacing isa Real && isfinite(spacing) && spacing > 0) || error("mu_baseline_spacing_max must be nothing or finite and positive")
@@ -141,7 +160,15 @@ function scan_slice(value, execution_id, cfg, ctx, predictions, exclusions, tota
     mkpath(directory)
     params = SliceSweep.physical_parameters(value, cfg, ctx.gamma, ctx.fixed_mu_critical)
     isfinite(params.mu_critical) && params.mu_critical > 0 || error("mu_critical must be finite and positive")
-    baseline_count = baseline_point_count(cfg[:u_range], cfg[:u_baseline_points], params.mu_critical,
+    baseline_target = cfg[:u_baseline_points]
+    scale_parameter = get(cfg, :u_baseline_scale_parameter, nothing)
+    if scale_parameter !== nothing
+        scale_value = scale_parameter == :Delta ? params.Delta : params.rho
+        reference = scale_parameter == :Delta ? cfg[:Delta_start] : cfg[:rho_start]
+        baseline_target = scaled_baseline_point_count(baseline_target, scale_parameter,
+            scale_value, reference, cfg[:u_baseline_scale_factor])
+    end
+    baseline_count = baseline_point_count(cfg[:u_range], baseline_target, params.mu_critical,
         get(cfg, :mu_baseline_spacing_max, nothing))
     plan = plan_grid(cfg[:u_range], baseline_count, exclusions, cfg[:audit_points_per_interval])
     samples = Dict{Float64,NamedTuple}()
@@ -166,6 +193,9 @@ function scan_slice(value, execution_id, cfg, ctx, predictions, exclusions, tota
         source_last_seen=p.source_last_seen, source_history_length=p.source_history_length) for p in predictions]
     exclusion_rows = [(execution_id=execution_id, sweep_value=value, u_lo=interval[1], u_hi=interval[2],
         mu_lo=interval[1] * params.mu_critical, mu_hi=interval[2] * params.mu_critical) for interval in plan.exclusions]
+    planned_progress_points = length(plan.points) + length(predicted_points)
+    log_interval = progress_log_interval(planned_progress_points,
+        get(cfg, :progress_log_every_points, nothing))
 
     function evaluate_many(points, stage; force=false)
         remaining = sort!(unique!(Float64[point for point in points if force || !haskey(samples, point)]))
@@ -194,8 +224,11 @@ function scan_slice(value, execution_id, cfg, ctx, predictions, exclusions, tota
                     else
                         samples[row.u] = row
                     end
-                    if length(observations) % Int(cfg[:progress_log_every_points]) == 0
-                        DynamicIO.logmsg("$(SliceSweep.sweep_parameter(cfg))=$value evaluated $(length(observations)) points")
+                    if length(observations) % log_interval == 0
+                        progress = 100 * length(observations) / max(planned_progress_points, 1)
+                        DynamicIO.logmsg("$kind slice $execution_id ($(SliceSweep.sweep_parameter(cfg))=$value): " *
+                            "$point_stage progress $(length(observations))/$planned_progress_points points " *
+                            "($(round(progress; digits=1))%)")
                     end
                 else
                     failure = outcome.error
@@ -340,6 +373,7 @@ function run_search(cfg::Dict{Symbol,Any}; config_path="")
     parameter = SliceSweep.sweep_parameter(cfg)
     tolerance = Float64(cfg[parameter == :rho ? :rho_onset_tol : :Delta_onset_tol])
     budget = Int(cfg[parameter == :rho ? :rho_onset_max_extra_slices : :Delta_onset_max_extra_slices])
+    onset_log_interval = max(1, cld(max(budget, 1), 100))
     tracks = EdgeTrack[]
     results, boundaries, onsets, pending = NamedTuple[], NamedTuple[], NamedTuple[], NamedTuple[]
     total, extra, execution_id = Ref(0), 0, 0
@@ -365,7 +399,8 @@ function run_search(cfg::Dict{Symbol,Any}; config_path="")
     end
 
     try
-        for value in SliceSweep.sweep_grid(cfg)
+        planned_values = SliceSweep.sweep_grid(cfg)
+        for (planned_index, value) in enumerate(planned_values)
             check_stop(stop_files)
             execution_id += 1
             predictions = predict_edges(tracks, value, length(results) + 1, cfg[:u_range], cfg)
@@ -378,13 +413,19 @@ function run_search(cfg::Dict{Symbol,Any}; config_path="")
             empty!(queue)
             if previous !== nothing && previous.gap_count != endpoint.gap_count
                 push!(queue, (previous, endpoint))
+                DynamicIO.logmsg("onset bracket detected: values=$(previous.sweep_value)..$(endpoint.sweep_value), " *
+                    "gap_count_change=$(previous.gap_count)->$(endpoint.gap_count), " *
+                    "width=$(abs(endpoint.sweep_value - previous.sweep_value)), tolerance=$tolerance")
             end
             while !isempty(queue)
                 check_stop(stop_files)
                 left, right = first(queue)
-                                if abs(right.sweep_value - left.sweep_value) <= tolerance &&
-                                     abs(right.gap_count - left.gap_count) == 1
+                bracket_width = abs(right.sweep_value - left.sweep_value)
+                gap_count_change = abs(right.gap_count - left.gap_count)
+                if bracket_width <= tolerance && gap_count_change == 1
                     push!(onsets, bracket_row(left, right, parameter, "resolved"))
+                    DynamicIO.logmsg("onset bracket resolved: width=$bracket_width, tolerance=$tolerance, " *
+                        "gap_count_change=$gap_count_change, resolved=$(length(onsets))")
                     popfirst!(queue)
                     continue
                 end
@@ -402,6 +443,22 @@ function run_search(cfg::Dict{Symbol,Any}; config_path="")
                 popfirst!(queue)
                 left.gap_count != probe.gap_count && push!(queue, (left, probe))
                 probe.gap_count != right.gap_count && push!(queue, (probe, right))
+                if extra % onset_log_interval == 0 || isempty(queue) || extra == budget
+                    if isempty(queue)
+                        bracket_status = "no unresolved brackets"
+                    else
+                        widths = [abs(upper.sweep_value - lower.sweep_value) for (lower, upper) in queue]
+                        widest_index = argmax(widths)
+                        lower, upper = queue[widest_index]
+                        widest_width = widths[widest_index]
+                        bracket_status = "unresolved=$(length(queue)), widest_width=$widest_width, " *
+                            "width/tolerance=$(round(widest_width / tolerance; digits=3)), " *
+                            "widest_gap_count_change=$(abs(upper.gap_count - lower.gap_count))"
+                    end
+                    DynamicIO.logmsg("onset refinement probes=$extra/$budget " *
+                        "($(round(100 * extra / max(budget, 1); digits=1))%), " *
+                        "resolved=$(length(onsets)), $bracket_status")
+                end
             end
             sort!(buffered; by=row -> SliceSweep.sweep_progress(row.sweep_value, cfg))
             for row in buffered
@@ -411,7 +468,10 @@ function run_search(cfg::Dict{Symbol,Any}; config_path="")
             empty!(buffered)
             storage_seconds[] += save_run(run_root, cfg, ctx, results, boundaries, tracks, onsets,
                 pending, total[], extra, "in_progress", config_path)
-            DynamicIO.logmsg("$parameter=$value gaps=$(endpoint.gap_count), points=$(total[]), probes=$extra")
+            DynamicIO.logmsg("planned slice $planned_index/$(length(planned_values)) " *
+                "($parameter=$value): gaps=$(endpoint.gap_count), points=$(endpoint.n_points), " *
+                "total_points=$(total[]), onset_probes=$extra/$budget, " *
+                "elapsed=$(round(endpoint.elapsed_seconds; digits=2))s")
         end
     catch err
         if err isa SearchStop
@@ -422,6 +482,16 @@ function run_search(cfg::Dict{Symbol,Any}; config_path="")
             status = "error: " * sprint(showerror, err)
         end
         append!(pending, [bracket_row(left, right, parameter, "pending") for (left, right) in queue])
+        if !isempty(queue)
+            widths = [abs(right.sweep_value - left.sweep_value) for (left, right) in queue]
+            widest_index = argmax(widths)
+            left, right = queue[widest_index]
+            widest_width = widths[widest_index]
+            DynamicIO.logmsg("onset refinement stopped ($status): probes=$extra/$budget, " *
+                "unresolved=$(length(queue)), widest_width=$widest_width, " *
+                "width/tolerance=$(round(widest_width / tolerance; digits=3)), " *
+                "widest_gap_count_change=$(abs(right.gap_count - left.gap_count))")
+        end
         sort!(buffered; by=row -> SliceSweep.sweep_progress(row.sweep_value, cfg))
         for row in buffered
             replay!(row)
