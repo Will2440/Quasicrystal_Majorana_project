@@ -304,7 +304,33 @@ Do not continue blanket mu halving at these anchors by default. Use `7.5e-6` wit
 
 ### Gate D — test rho-Delta sampling at fixed prescribed kappa
 
-After mu sampling is converged, refine rho/Delta spacing and onset tolerances around the high-rho count-loss frontier, retaining the single-gap-count change criterion. Compare onset brackets and counts between coarse and refined parameter meshes. If the count decrease survives both mu and rho-Delta refinement at the prescribed kappa, accept it as the result under the current physical assumptions rather than tuning kappa to erase it.
+#### Delta = 0.001 rho mesh — complete
+
+The 13-task array sampled every production rho node from 3.40 to 4.00 at the exact Delta = 0.001 surface node, using `kappa_mode=:mu0_surface`, `mu_baseline_spacing_max=7.5e-6`, `transition_u_tol=1e-7`, and full scans with skipping disabled. All 13 tasks have completed summaries and one stored slice; all 612 transition brackets are converged. There were no predictions, exclusions, fallbacks, or onset brackets. The baseline count ranges from 794,652 to 913,314 points per rho. Stored per-task wall times are 164–189 seconds (mean 174 seconds), consistent with the reported roughly 3.5-minute HPC task time.
+
+| rho | bounded gaps | transitions |
+| ---: | ---: | ---: |
+| 3.40 | 22 | 46 |
+| 3.45 | 23 | 48 |
+| 3.50 | 23 | 48 |
+| 3.55 | 24 | 50 |
+| 3.60 | 24 | 50 |
+| 3.65 | 22 | 46 |
+| 3.70 | 22 | 46 |
+| 3.75 | 21 | 44 |
+| 3.80 | 23 | 48 |
+| 3.85 | 23 | 48 |
+| 3.90 | 22 | 46 |
+| 3.95 | 22 | 46 |
+| 4.00 | 22 | 46 |
+
+Counts stay in the narrow range 21–24 across the high-rho window, so the broad high-rho count collapse is absent. However, the expected fixed-Delta invariant is that the gap count remains constant or increases as rho increases. This scan violates that invariant in three intervals: 3.60→3.65 (24→22), 3.70→3.75 (22→21), and 3.85→3.90 (23→22). Treat these decreases as unresolved missing-gap signals, not as physical results.
+
+First rerun both rho endpoints of each decreasing interval at half the Gate C mu-spacing cap (`3.75e-6`), with the same exact Delta, surface kappa, transition tolerance, and no-skip policy. The corresponding config is [`array_mu0_surface_gate_d_count_drop_mu_refine.jl`](config/diagnostics/array_mu0_surface_gate_d_count_drop_mu_refine.jl). If a decrease disappears, mu resolution was insufficient at one or both endpoints; if it persists, inspect and compare the transition tables for missing or unpaired boundary brackets, then consider another mu refinement at only the offending pair. Do not accept a persistent decrease as physical under the current monotonicity assumption.
+
+The files currently present under [`runs/diag_gate_d/`](runs/diag_gate_d/) contain the completed 13-task rho array only; the planned finer-mu, 11-slice, and 21-slice Delta-mesh outputs are not present yet. After resolving the count-drop pairs, run the 12 midpoint rho nodes (spacing 0.025) to map the full profile. Then compare the 11- and 21-slice Delta meshes.
+
+Do not resume blanket mu refinement across all rho: the targeted six-point check tests only intervals that violate the expected ordering. The original three Gate C anchors remain converged; the anomaly is localized to unsampled rho values.
 
 ### Gate E — tune other algorithm settings
 
@@ -323,4 +349,5 @@ Only after the full-scan count is stable, compare spatial-position conventions a
 - Step 2.6: [`runs/diag_step_2.6/`](runs/diag_step_2.6/)
 - Step 2.7: [`runs/diag_step_2.7/`](runs/diag_step_2.7/)
 - Steps 2.8–2.9: [`runs/diag_step_2.8_2.9/`](runs/diag_step_2.8_2.9/)
+- Gate D low-Delta rho mesh: [`runs/diag_gate_d/gate_d_rho_mesh_low_delta_array_26-12-09-16-44-33_20749168/`](runs/diag_gate_d/gate_d_rho_mesh_low_delta_array_26-12-09-16-44-33_20749168/)
 - Staged configs, submission commands, and resource guidance: [`RUN_PLAN.md`](RUN_PLAN.md)
