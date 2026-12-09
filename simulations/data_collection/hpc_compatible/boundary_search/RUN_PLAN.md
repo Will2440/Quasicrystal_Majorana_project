@@ -76,7 +76,7 @@ runscripts/submit_diagnostic_array.sh config/diagnostics/array_kappa_delta_over_
   --partition=test --account=phys030424
 ```
 
-Both use Delta = 0.02 and the same rho values and physical-mu spacing. The alternative uses `kappa_mode=:delta_over_L`, which gives `kappa=8e-5` for N = 500 at this Delta. Inspect whether counts and transition locations are stable. Do not combine multiple kappas into one `kappas` vector for this comparison: the classifier aggregates the invariant results across those samples.
+Both use Delta = 0.02 and the same rho values and physical-mu spacing. In the implementation, `kappa_mode=:delta_over_L` is exactly `2*Delta/N`, giving `kappa=8e-5` for N = 500 at this Delta. Do not combine multiple kappas into one `kappas` vector: the classifier aggregates the invariant results across those samples.
 
 ### Step 2 results and follow-up
 
@@ -87,21 +87,23 @@ The `delta_over_L` run completed without fallbacks or exclusions, but its result
 | 3.4 | 47 / 93 | 20 / 38 |
 | 4.0 | 32 / 63 | 13 / 24 |
 
-Both use the same physical-mu resolution and the same rho/Delta points, so this change is not explained by the scan grid. The classification at the low-mu edge also flips, indicating a substantial change in the detected phase structure rather than small boundary shifts. Do not choose a production kappa or start the skip comparison yet.
+Both use the same physical-mu resolution and the same rho/Delta points, so this change is not explained by the scan grid. The classification at the low-mu edge also flips, indicating a substantial change in the detected phase structure rather than small boundary shifts.
 
-Bracket the response with separate single-kappa runs at the same two rho endpoints:
+Do not treat the higher count at `kappa=1e-5` as better: a kappa below the spectral-localizer lower bound can create extra, spurious gaps. The physically motivated bound is approximately `2*E_bulk(mu)/L`; `2*Delta/L` is the current low-cost estimate for it. Here the code's `delta_over_L` mode already implements the estimate `2*Delta/N`, so `8e-5` is the bound-based candidate in this test, not a below-bound value. Because the critical bound varies with mu, a single kappa used across the full mu scan must be checked across that range (ideally against the most demanding relevant bulk gap). The large count difference shows the consequence of using the much smaller historical `1e-5` value; it does not establish that either count is correct by itself.
+
+Check whether the candidate remains stable slightly above the estimate using separate single-kappa runs at the same two rho endpoints:
 
 ```bash
-runscripts/submit_diagnostic_array.sh config/diagnostics/array_kappa_user_2e-5.jl \
+runscripts/submit_diagnostic_array.sh config/diagnostics/array_kappa_user_1e-4.jl \
   --partition=test --account=phys030424
 
-runscripts/submit_diagnostic_array.sh config/diagnostics/array_kappa_user_4e-5.jl \
+runscripts/submit_diagnostic_array.sh config/diagnostics/array_kappa_user_1_2e-4.jl \
   --partition=test --account=phys030424
 ```
 
-These add `kappa=2e-5` and `4e-5` between the existing `1e-5` and `8e-5` results. Look for an adjacent-kappa range where gap counts and transition brackets are stable at both rho values. If neither midpoint approaches a stable range, use the results to choose a narrower follow-up bracket rather than proceeding with an arbitrary kappa.
+These test `1e-4` and `1.2e-4`, 1.25x and 1.5x the `2*Delta/N` estimate. Look for stable counts and transition brackets between the `8e-5` candidate and these modestly larger values; do not seek the largest gap count by lowering kappa. If results keep changing above the estimate, estimate `E_bulk(mu)` on a small set of relevant mu values and refine the physically allowed range before proceeding.
 
-Only after reviewing the kappa response should Step 3 run. Set its full-scan and skip-enabled configs to the selected kappa so the skipping comparison remains controlled; also carry that kappa into the full-window config.
+Only after checking that the bound-based candidate is usable should Step 3 run. Set its full-scan and skip-enabled configs to the selected kappa so the skipping comparison remains controlled; also carry that kappa into the full-window config.
 
 ## 3. Measure whether trivial-interior skipping helps
 
