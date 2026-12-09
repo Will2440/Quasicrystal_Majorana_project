@@ -394,6 +394,23 @@ This is a pointwise classification contradiction, not a transition-parity issue.
 
 The standalone `optimisation_notes/mu0_kappa_epsilon_probe.jl` probe calls the same `BoundarySearch.DynamicPhysics.evaluate_specloc_point` core as the boundary search. It evaluates exact `mu=0` and `mu=1e-10` independently, without voting or aggregating across kappas, on the grid `rho=[1,2,3,4]`, `Delta=[1,0.12008371910009545,0.010166974469077696,0.001]`, and kappa multipliers `[100,10,1,0.1,0.01,0.001]` relative to the calibrated mu=0 surface. These are exact surface nodes, giving 192 evaluations in one HPC job. A positive result at adjacent sampled kappa factors is evidence of a kappa interval; a single positive factor needs a finer bracket. The full boundary sweep remains deferred until the epsilon outcomes and exact-zero kappa response are understood.
 
+#### Mu-zero kappa probe — complete (2026-12-09)
+
+The probe completed all 192 evaluations at the single center site `x0=250` (`N=500`). All 96 matched `mu=0` / `mu=1e-10` pairs have identical saved kappa, phase, fraction, and invariant results. Thus the tested epsilon produced no observable change from exact zero.
+
+Positive phase factors (relative to the surface kappa; factor order is `[100,10,1,0.1,0.01,0.001]`) were:
+
+| Delta | rho = 1 | rho = 2 | rho = 3 | rho = 4 |
+| ---: | :--- | :--- | :--- | :--- |
+| 1.0 | all six kappa | all six | all six | all six |
+| 0.1200837191 | all six kappa | all six | all six | all six |
+| 0.01016697447 | kappa = 100, 10, 1, 0.1 only | 1, 0.1 | 1 only | 1 only |
+| 0.001 | kappa = 100, 10 only | none | none | none |
+
+These results are the same at exact zero and epsilon. At the target `Delta=0.001`, the center site is trivial for rho = 2, 3, and 4 across the entire tested `0.001–100` kappa-factor range; rho = 1 is topological only at the two largest factors. Therefore the surface kappa alone is not the explanation within this sampled range, and the epsilon criterion fails specifically in the higher-rho, low-Delta region. At `Delta=0.01016697447`, rho = 3 and 4 are positive only at factor 1, so that isolated sample does not establish a kappa interval.
+
+This rules out neither a spatial dependence nor a successful kappa range outside the tested factors. Before changing sites, rerun the center-site probe with `epsilon=10.^collect(-10:1:-1)` to test whether a larger positive mu restores the expected phase. Retain the same rho, Delta, and kappa-factor grid, and record the smallest successful epsilon both per kappa and per rho-Delta node. If the low-Delta/high-rho cases still fail, then test individual sites rather than a majority-voted aggregate.
+
 ### Gate E — tune other algorithm settings
 
 Only after the full-scan count is stable, compare spatial-position conventions and then `skip_trivial_interiors` against an otherwise identical full-scan reference. Accept skip settings only when they preserve the converged counts and transition structure. Evaluate gradient-predictive search after that, as an efficiency proposal with audit/fallback checks rather than as the source of the reference data.

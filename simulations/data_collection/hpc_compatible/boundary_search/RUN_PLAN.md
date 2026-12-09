@@ -285,18 +285,19 @@ Use the Gate C mu settings throughout (`7.5e-6` physical-mu cap, `1e-7` transiti
 
 At fixed Delta, the rho = 3.80 island is verified at both `1.875e-6` and `9.375e-7`; its 24-gap transition set is unchanged to floating-point precision. The remaining issue is spatial: center-only scans give 24→23 gaps from rho = 3.60→3.65, while the three-position majority scans give 6→6. Since `x0_count` changes the measured observable, neither result can silently replace the other as the full-sweep reference. See [`FINDINGS.md`](FINDINGS.md).
 
-**New blocking prerequisite: test the exact-mu-zero kappa anomaly before running more boundary scans.** At `Delta=0.001`, center-only scans at rho = 3.60, 3.65, and 3.80 report a zero invariant and `phase_label=0` at exact `mu=0`, contrary to the expected phase. See [`FINDINGS.md`](FINDINGS.md). Do not submit the spatial refinement, rho mesh, or Delta mesh below until this pointwise behavior has been diagnosed.
+**Next: expanded center-site epsilon/kappa probe.** The previous 192-point run found identical results at `mu=0` and `mu=1e-10`; at `Delta=0.001`, rho = 2, 3, and 4 were trivial for all six kappa factors. This rerun keeps the same single center site (`x0=250`) and rho-Delta-kappa grid, while testing `epsilon=10.^collect(-10:1:-1)` plus exact `mu=0`. It consists of 1,056 evaluations. The runner writes detailed results and two summaries: minimum successful epsilon per rho-Delta-kappa combination, and per rho-Delta node (including both any-kappa and surface-kappa minima).
 
-Run the standalone probe as one test-partition job. It uses the same physics core as the search, checks exact `mu=0` and `mu=1e-10`, and samples six kappa factors at each of 16 exact rho-Delta surface nodes (192 evaluations total). The script sets up the Julia environment and writes `kappa_probe_results.csv` and `metadata.txt` under `runs/diag_mu0_kappa_epsilon_probe/`.
+Run from `boundary_search/`; the Slurm log files are `logs/mu0_kappa_eps_<jobid>.out` and `.err`, and the data tables are saved in a timestamped directory under `runs/diag_mu0_kappa_epsilon_probe/`.
 
 ```bash
-cd /path/to/boundary_search
 mkdir -p logs
 sbatch --partition=test --account=phys030424 --time=01:00:00 \
   runscripts/mu0_kappa_epsilon_probe.sbatch
 ```
 
-For `mu=1e-10`, adjacent positive kappa samples indicate a candidate interval; a single positive sample requires a finer kappa bracket. Record separately whether any positive interval exists at exact `mu=0`, and whether the calibrated surface value (factor 1) lies inside it. If no epsilon-positive interval is found, stop and investigate the physics/numerical setup before further boundary searches. If epsilon passes, decide how to handle the exact-zero sample explicitly rather than allowing it to create an unexamined artificial boundary. Once this is resolved, resume by refining the three-position majority scans at rho = 3.60 and 3.65 to `9.375e-7`; their prior `1.875e-6` jobs took 28.5–29.3 minutes, so use compute with margin:
+If low-Delta/high-rho cases still fail at every epsilon, the next diagnostic is to test individual sites (not a majority-voted aggregate), retaining rho = 1 as a positive control. Keep the spatial refinement, rho mesh, Delta mesh, and full boundary sweep deferred until the pointwise behavior and exact-zero handling are understood.
+
+Once this pointwise issue is resolved, resume by refining the three-position majority scans at rho = 3.60 and 3.65 to `9.375e-7`; their prior `1.875e-6` jobs took 28.5–29.3 minutes, so use compute with margin:
 
 ```bash
 runscripts/submit_diagnostic_array.sh config/diagnostics/array_mu0_surface_gate_d_spatial_count_check_9_375e-7.jl \

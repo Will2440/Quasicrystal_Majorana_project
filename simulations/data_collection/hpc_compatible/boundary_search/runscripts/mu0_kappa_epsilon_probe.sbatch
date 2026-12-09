@@ -1,7 +1,7 @@
 #!/bin/bash
-#SBATCH --job-name=mu0_kappa_probe
-#SBATCH --output=logs/mu0_kappa_probe_%j.out
-#SBATCH --error=logs/mu0_kappa_probe_%j.err
+#SBATCH --job-name=mu0_kappa_eps
+#SBATCH --output=logs/mu0_kappa_eps_%j.out
+#SBATCH --error=logs/mu0_kappa_eps_%j.err
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=1
 #SBATCH --time=01:00:00

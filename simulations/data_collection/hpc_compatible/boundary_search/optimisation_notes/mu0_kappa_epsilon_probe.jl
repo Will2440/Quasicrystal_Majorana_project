@@ -7,7 +7,8 @@ include(joinpath(BOUNDARY_DIR, "master.jl"))
 
 const RHO_VALUES = [1.0, 2.0, 3.0, 4.0]
 const DELTA_VALUES = [1.0, 0.12008371910009545, 0.010166974469077696, 0.001]
-const MU_VALUES = [0.0, 1e-10]
+const EPSILON_VALUES = 10.0 .^ collect(-10:1:-1)
+const MU_VALUES = vcat(0.0, EPSILON_VALUES)
 const KAPPA_FACTORS = [100.0, 10.0, 1.0, 0.1, 0.01, 0.001]
 
 function exact_surface_node(axis, value, label)
@@ -51,6 +52,7 @@ function evaluate_probe(cfg, context, rho, delta, mu, kappa_factor)
         Delta=delta,
         mu=mu,
         mu_case=mu == 0.0 ? "exact_zero" : "epsilon",
+        epsilon_order=mu == 0.0 ? missing : round(Int, log10(mu)),
         N=Int(cfg[:N]),
         x0=only(context.x0s),
         sequence_slope=context.gamma,
@@ -89,12 +91,78 @@ function write_metadata(path, cfg, context)
         println(io, "rho_values: ", RHO_VALUES)
         println(io, "Delta_values: ", DELTA_VALUES)
         println(io, "mu_values: ", MU_VALUES)
+        println(io, "epsilon_orders_of_magnitude: ", collect(-10:1:-1))
         println(io, "kappa_factors_relative_to_mu0_surface: ", KAPPA_FACTORS)
         println(io, "topological_threshold: ", cfg[:topological_threshold])
         println(io, "topological_fraction: ", cfg[:topological_fraction])
         println(io, "kappa_surface_path: ", cfg[:kappa_surface_path])
         println(io, "Each kappa is evaluated independently; there is no cross-kappa voting.")
     end
+end
+
+function epsilon_success_summary(rows)
+    successful_epsilons = sort(unique([
+        row.mu for row in rows if row.mu > 0 && row.phase_label == 1
+    ]))
+    minimum_epsilon = isempty(successful_epsilons) ? missing : first(successful_epsilons)
+    minimum_order = ismissing(minimum_epsilon) ? missing :
+        round(Int, log10(minimum_epsilon))
+    return minimum_epsilon, minimum_order, join(string.(successful_epsilons), ";")
+end
+
+function write_threshold_summaries(root, rows)
+    by_kappa = NamedTuple[]
+    for rho in RHO_VALUES, delta in DELTA_VALUES, factor in KAPPA_FACTORS
+        point_rows = filter(row ->
+            row.rho == rho && row.Delta == delta && row.kappa_factor == factor, rows)
+        zero_row = only(filter(row -> row.mu == 0.0, point_rows))
+        minimum_epsilon, minimum_order, successful_epsilons =
+            epsilon_success_summary(point_rows)
+        push!(by_kappa, (
+            rho=rho,
+            Delta=delta,
+            kappa_factor=factor,
+            surface_kappa=zero_row.surface_kappa,
+            kappa=zero_row.kappa,
+            exact_zero_phase_label=zero_row.phase_label,
+            epsilon_success_count=count(row -> row.mu > 0 && row.phase_label == 1, point_rows),
+            minimum_success_epsilon=minimum_epsilon,
+            minimum_success_order10=minimum_order,
+            successful_epsilons=successful_epsilons,
+        ))
+    end
+    CSV.write(joinpath(root, "epsilon_threshold_by_kappa.csv"), DataFrame(by_kappa))
+
+    by_rho_delta = NamedTuple[]
+    for rho in RHO_VALUES, delta in DELTA_VALUES
+        point_rows = filter(row -> row.rho == rho && row.Delta == delta, rows)
+        zero_rows = filter(row -> row.mu == 0.0, point_rows)
+        minimum_epsilon, minimum_order, _ = epsilon_success_summary(point_rows)
+        surface_rows = filter(row -> row.kappa_factor == 1.0, point_rows)
+        surface_epsilon, surface_order, _ = epsilon_success_summary(surface_rows)
+        best_epsilon_factors = if ismissing(minimum_epsilon)
+            ""
+        else
+            join(sort(unique([
+                row.kappa_factor for row in point_rows
+                if row.mu == minimum_epsilon && row.phase_label == 1
+            ])), ";")
+        end
+        exact_zero_factors = join(sort([
+            row.kappa_factor for row in zero_rows if row.phase_label == 1
+        ]; rev=true), ";")
+        push!(by_rho_delta, (
+            rho=rho,
+            Delta=delta,
+            exact_zero_topological_kappa_factors=exact_zero_factors,
+            minimum_success_epsilon_any_kappa=minimum_epsilon,
+            minimum_success_order10_any_kappa=minimum_order,
+            kappa_factors_successful_at_minimum_epsilon=best_epsilon_factors,
+            minimum_success_epsilon_at_surface_kappa=surface_epsilon,
+            minimum_success_order10_at_surface_kappa=surface_order,
+        ))
+    end
+    CSV.write(joinpath(root, "epsilon_threshold_by_rho_delta.csv"), DataFrame(by_rho_delta))
 end
 
 function main(args=ARGS)
@@ -104,7 +172,8 @@ function main(args=ARGS)
     cfg, context = load_probe_context()
 
     if mode == :smoke
-        rows = [evaluate_probe(cfg, context, 3.6, 0.001, mu, 1.0) for mu in MU_VALUES]
+        smoke_mus = [0.0, first(EPSILON_VALUES), last(EPSILON_VALUES)]
+        rows = [evaluate_probe(cfg, context, 3.6, 0.001, mu, 1.0) for mu in smoke_mus]
         for row in rows
             println(row)
         end
@@ -112,9 +181,10 @@ function main(args=ARGS)
     end
 
     root = output_root()
-    results_path = joinpath(root, "kappa_probe_results.csv")
+    results_path = joinpath(root, "kappa_epsilon_results.csv")
     write_metadata(joinpath(root, "metadata.txt"), cfg, context)
     checkpoint_rows = NamedTuple[]
+    all_rows = NamedTuple[]
     condition_count = length(RHO_VALUES) * length(DELTA_VALUES) * length(MU_VALUES)
     condition_index = 0
 
@@ -122,7 +192,9 @@ function main(args=ARGS)
         condition_index += 1
         empty!(checkpoint_rows)
         for factor in KAPPA_FACTORS
-            push!(checkpoint_rows, evaluate_probe(cfg, context, rho, delta, mu, factor))
+            row = evaluate_probe(cfg, context, rho, delta, mu, factor)
+            push!(checkpoint_rows, row)
+            push!(all_rows, row)
         end
         append = isfile(results_path)
         CSV.write(results_path, DataFrame(checkpoint_rows);
@@ -133,9 +205,12 @@ function main(args=ARGS)
         flush(stdout)
     end
 
+    write_threshold_summaries(root, all_rows)
     println("Completed ", length(RHO_VALUES) * length(DELTA_VALUES) *
         length(MU_VALUES) * length(KAPPA_FACTORS), " evaluations.")
-    println("Results: ", results_path)
+    println("Detailed results: ", results_path)
+    println("Threshold summaries: ", joinpath(root, "epsilon_threshold_by_kappa.csv"),
+        " and ", joinpath(root, "epsilon_threshold_by_rho_delta.csv"))
     return results_path
 end
 
