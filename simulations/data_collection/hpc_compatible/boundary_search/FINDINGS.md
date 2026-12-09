@@ -386,6 +386,14 @@ The spatial-majority convention removes the 3.60→3.65 count decrease, but it a
 
 These are different spatial observables: `x0_count=3` applies a majority vote across positions, so its counts must not be substituted for the established center-only reference without an explicit decision. The center-only 24→23 decrease remains unresolved under the current invariant, while the multi-position result needs its own finer-mu convergence check. Keep the full rho-Delta sweep, midpoint rho mesh, and Delta-mesh comparison deferred until the reference spatial convention is selected and verified; do not tune kappa to force monotonic counts.
 
+#### Exact-mu-zero classification anomaly — blocks further sweeps
+
+The center-only Gate D results at `Delta=0.001`, `rho=3.60`, `3.65`, and `3.80` all classify the exact `mu=0` sample as trivial: `phase_label=0`, `topo_fraction=0`, and invariant min/mean/max all zero. Their applied surface kappas are approximately `6.40068e-7`, `5.96544e-7`, and `4.84801e-7`, respectively. The three-position scans at rho = 3.60 and 3.65 also report zero invariant and zero topological fraction at `mu=0` at every sampled x0.
+
+This is a pointwise classification contradiction, not a transition-parity issue. Since `Delta>0`, the expected topological phase at `mu=0` means the current gap counts and transition tables should not be treated as a verified reference until the kappa sensitivity and `mu=0+epsilon` behavior are tested. The contradiction does not yet establish whether the surface-kappa prescription or another numerical detail is responsible.
+
+The standalone `optimisation_notes/mu0_kappa_epsilon_probe.jl` probe calls the same `BoundarySearch.DynamicPhysics.evaluate_specloc_point` core as the boundary search. It evaluates exact `mu=0` and `mu=1e-10` independently, without voting or aggregating across kappas, on the grid `rho=[1,2,3,4]`, `Delta=[1,0.12008371910009545,0.010166974469077696,0.001]`, and kappa multipliers `[100,10,1,0.1,0.01,0.001]` relative to the calibrated mu=0 surface. These are exact surface nodes, giving 192 evaluations in one HPC job. A positive result at adjacent sampled kappa factors is evidence of a kappa interval; a single positive factor needs a finer bracket. The full boundary sweep remains deferred until the epsilon outcomes and exact-zero kappa response are understood.
+
 ### Gate E — tune other algorithm settings
 
 Only after the full-scan count is stable, compare spatial-position conventions and then `skip_trivial_interiors` against an otherwise identical full-scan reference. Accept skip settings only when they preserve the converged counts and transition structure. Evaluate gradient-predictive search after that, as an efficiency proposal with audit/fallback checks rather than as the source of the reference data.
