@@ -283,16 +283,18 @@ Use the Gate C mu settings throughout (`7.5e-6` physical-mu cap, `1e-7` transiti
 
 **Completed:** the production rho mesh from 3.4 to 4.0 at Delta = 0.001 returned 13/13 completed tasks. Counts range from 21 to 24 gaps and vary non-monotonically; see the Gate D table in [`FINDINGS.md`](FINDINGS.md). These single-slice jobs took about 3.5 minutes each. The test partition was a practical choice despite max-user-resource throttling: its queue was shorter, and all tasks were far below the one-hour limit.
 
-At fixed Delta, the expected invariant is that gap count remains constant or increases with rho. The completed mesh violates it in three intervals: 3.60→3.65 (24→22), 3.70→3.75 (22→21), and 3.85→3.90 (23→22). Treat these as unresolved missing-gap signals. First rerun both endpoints of those intervals at half the mu-spacing cap; this keeps the test focused on the likely mu-resolution cause while holding the surface kappa and all other settings fixed:
+At fixed Delta, the expected invariant is that gap count remains constant or increases with rho. The 13-node mesh violated this in three intervals. The six-endpoint `3.75e-6` refinement removed two count decreases, but it also exposed transition-set changes at rho = 3.70 despite an unchanged count; see [`FINDINGS.md`](FINDINGS.md). So the mu grid and counts are not yet stable.
+
+Next, repeat the same six rho values at `mu_baseline_spacing_max=1.875e-6` to check the remaining count decrease and transition turnover:
 
 ```bash
-runscripts/submit_diagnostic_array.sh config/diagnostics/array_mu0_surface_gate_d_count_drop_mu_refine.jl \
+runscripts/submit_diagnostic_array.sh config/diagnostics/array_mu0_surface_gate_d_count_drop_mu_refine_1_875e-6.jl \
   --partition=test --account=phys030424 --time=01:00:00
 ```
 
-The six one-slice tasks use `mu_baseline_spacing_max=3.75e-6` and `transition_u_tol=1e-7`; they should fit comfortably within the test partition's one-hour limit. Compare each fine count with the existing `7.5e-6` result and check that all transitions are converged. If a decrease disappears, mark the coarse endpoint scan as under-resolved. If it persists, inspect the transition tables for the offending pair and only then try a further mu refinement at those rho values. Do not accept a persistent decrease as physical under the stated monotonicity assumption.
+The six one-slice tasks should remain well below the test partition's one-hour limit. Compare counts and transition sets against both prior resolutions. If counts or transitions still change, locally rescan the unmatched mu intervals before proceeding; do not accept a persistent decrease as physical under the stated monotonicity assumption.
 
-After resolving those pairs, run the 12 midpoint rho values (0.025 spacing) to map the rest of the profile:
+Only after that check stabilizes, run the 12 midpoint rho values (0.025 spacing) to map the rest of the profile:
 
 ```bash
 runscripts/submit_diagnostic_array.sh config/diagnostics/array_mu0_surface_gate_d_rho_mesh_half_step.jl \

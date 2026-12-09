@@ -326,11 +326,24 @@ The 13-task array sampled every production rho node from 3.40 to 4.00 at the exa
 
 Counts stay in the narrow range 21–24 across the high-rho window, so the broad high-rho count collapse is absent. However, the expected fixed-Delta invariant is that the gap count remains constant or increases as rho increases. This scan violates that invariant in three intervals: 3.60→3.65 (24→22), 3.70→3.75 (22→21), and 3.85→3.90 (23→22). Treat these decreases as unresolved missing-gap signals, not as physical results.
 
-First rerun both rho endpoints of each decreasing interval at half the Gate C mu-spacing cap (`3.75e-6`), with the same exact Delta, surface kappa, transition tolerance, and no-skip policy. The corresponding config is [`array_mu0_surface_gate_d_count_drop_mu_refine.jl`](config/diagnostics/array_mu0_surface_gate_d_count_drop_mu_refine.jl). If a decrease disappears, mu resolution was insufficient at one or both endpoints; if it persists, inspect and compare the transition tables for missing or unpaired boundary brackets, then consider another mu refinement at only the offending pair. Do not accept a persistent decrease as physical under the current monotonicity assumption.
+#### Count-drop mu refinement at `3.75e-6` — complete
 
-The files currently present under [`runs/diag_gate_d/`](runs/diag_gate_d/) contain the completed 13-task rho array only; the planned finer-mu, 11-slice, and 21-slice Delta-mesh outputs are not present yet. After resolving the count-drop pairs, run the 12 midpoint rho nodes (spacing 0.025) to map the full profile. Then compare the 11- and 21-slice Delta meshes.
+The six endpoints of the three decreasing rho intervals were rescanned at half the Gate C spacing, with the same exact Delta = 0.001 surface nodes, `transition_u_tol=1e-7`, and skipping disabled. All six tasks completed; all 290 transition brackets converged, with maximum physical-mu bracket width `4.69e-7`. There were no predictions, exclusions, or fallbacks.
 
-Do not resume blanket mu refinement across all rho: the targeted six-point check tests only intervals that violate the expected ordering. The original three Gate C anchors remain converged; the anomaly is localized to unsampled rho values.
+| rho | `7.5e-6`: gaps / transitions | `3.75e-6`: gaps / transitions | Change |
+| ---: | ---: | ---: | ---: |
+| 3.60 | 24 / 50 | 24 / 50 | 0 |
+| 3.65 | 22 / 46 | 23 / 48 | +1 |
+| 3.70 | 22 / 46 | 22 / 46 | 0 |
+| 3.75 | 21 / 44 | 24 / 50 | +3 |
+| 3.85 | 23 / 48 | 23 / 48 | 0 |
+| 3.90 | 22 / 46 | 23 / 48 | +1 |
+
+Two of the three count decreases are removed: at the finer grid, 3.70→3.75 is 22→24 and 3.85→3.90 is 23→23. The 3.60→3.65 decrease remains, reduced from 24→22 to 24→23. This is direct evidence that the `7.5e-6` scan missed narrow features at intermediate rho.
+
+Equal counts do not guarantee the transition set is resolved. At rho = 3.70 the count stays 22, but two coarse transitions near `mu = 3.815951–3.815954` are absent in the finer scan, which instead finds a new transition pair near `mu = 0.00201914–0.00202383`. The finer-only pairs at rho = 3.65, 3.75, and 3.90 span approximately `6.09e-6`, `3.28e-6` to `5.16e-6`, and `4.69e-6`, respectively—comparable to or below the coarser baseline spacing. At rho = 3.6 and 3.85, the old transition sets match between resolutions; at 3.65, 3.75, and 3.90, all coarse transitions persist and the finer scans add pairs.
+
+**Next:** repeat the same six rho values at `mu_baseline_spacing_max=1.875e-6`. This tests whether the remaining decrease and the transition-set turnover at rho = 3.70 stabilize. If either the count ordering or transition set still changes, do a local targeted scan around the unmatched intervals; do not accept a persistent decrease as physical under the current monotonicity assumption. Defer the full 0.025 rho midpoint mesh and the 11-/21-slice Delta comparison until this finer-mu check is resolved.
 
 ### Gate E — tune other algorithm settings
 
@@ -350,4 +363,5 @@ Only after the full-scan count is stable, compare spatial-position conventions a
 - Step 2.7: [`runs/diag_step_2.7/`](runs/diag_step_2.7/)
 - Steps 2.8–2.9: [`runs/diag_step_2.8_2.9/`](runs/diag_step_2.8_2.9/)
 - Gate D low-Delta rho mesh: [`runs/diag_gate_d/gate_d_rho_mesh_low_delta_array_26-12-09-16-44-33_20749168/`](runs/diag_gate_d/gate_d_rho_mesh_low_delta_array_26-12-09-16-44-33_20749168/)
+- Gate D count-drop mu refinement: [`runs/diag_gate_d/gate_d_count_drop_mu_refine_array_26-12-09-17-11-25_20750169/`](runs/diag_gate_d/gate_d_count_drop_mu_refine_array_26-12-09-17-11-25_20750169/)
 - Staged configs, submission commands, and resource guidance: [`RUN_PLAN.md`](RUN_PLAN.md)
