@@ -1,6 +1,6 @@
 # Boundary search
 
-This standalone, experimental program searches phase boundaries in slices of a rho or Delta sweep. It copies the localizer and sequence-selection routines and leaves `../dynamic_slice_search` unchanged.
+This standalone, experimental program searches phase boundaries in slices of a rho or Delta sweep. It maintains independent copies of the localizer and sequence-selection routines from `../dynamic_slice_search`.
 
 ## Coordinates and sweeps
 
@@ -23,7 +23,7 @@ The default [configuration](config/default_config.jl) returns a `Dict{Symbol,Any
 - `sequence_bson_path`, `target_slope`, `slope_tolerance`, `target_phason`, `phason_tolerance`, `sequence_selection_mode`: sequence input and selection.
 - `N`, `sweep_parameter`, `sweep_mode`, `t1_fixed`, `t2_fixed`, `Delta`: system size and physics. For rho, `:vary_t2` fixes `t1` and `:vary_t1` fixes `t2`; for Delta, both hoppings are fixed.
 - `rho_start`, `rho_max`, `n_rho_slices`, `rho_spacing_mode`, `rho_log_concentration`, `Delta_start`, `Delta_max`, `n_Delta_slices`, `Delta_spacing_mode`, `Delta_exponential_concentration`, `u_range`: sweep and search grids.
-- `x0_alpha`, `x0_count`, `kappa_mode`, `kappas`, `n_lowest_evals`, `kk_tol`, `kk_maxiter`, `topological_threshold`, `topological_fraction`: localiser sampling, solver and phase classification. Kappa mode is `:user_defined` or `:delta_over_L`.
+- `x0_alpha`, `x0_count`, `kappa_mode`, `kappas`, `n_lowest_evals`, `kk_tol`, `kk_maxiter`, `topological_threshold`, `topological_fraction`: localiser sampling, solver and phase classification. Kappa mode is `:user_defined` or `:delta_over_L`; the latter uses `kappa = 2*Delta/N` (unit lattice spacing).
 - `calc_invariant`, `calc_lowest_evals`: calculation switches. Boundary searches require `calc_invariant = true` because phase labels and boundaries depend on it. Set `calc_lowest_evals = false` for invariant-only searches (the supplied default), or `true` for both. Configurations without these keys retain the previous behavior of computing both. Eigenvalues-only point calculations are available through `DynamicPhysics.evaluate_specloc_point` with `calc_invariant=false, calc_lowest_evals=true`, but cannot be used for boundary searches.
 - `storage_mode`: `:compact` writes JLD2 and is the supplied default; `:verbose` retains the CSV tables alongside JLD2 metadata. Custom configurations that omit the key keep the legacy verbose behavior.
 - `u_baseline_points`, `u_refine_points_per_prediction`, `transition_u_tol`, `transition_max_refine_iters`: baseline sampling target, samples per predicted boundary band (0 disables them; otherwise at least 3), and transition refinement in u. Audits, band points and bisection points are additional, so the baseline count is not a hard budget. Array configs may set `u_baseline_scale_factor` to scale the target per sweep slice relative to its start: with fixed rho, it scales up as Delta decreases; with fixed Delta, it scales up as rho increases (and down as rho decreases). A factor of 10 gives 10 times as many points per tenfold parameter change, with a minimum target of 3. Other fixed parameters leave the target unchanged.

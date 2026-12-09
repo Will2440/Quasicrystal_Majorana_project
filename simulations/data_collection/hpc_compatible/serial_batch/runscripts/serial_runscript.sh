@@ -1,14 +1,14 @@
 #!/bin/bash
 
-#SBATCH --job-name=NsNPMid
+#SBATCH --job-name=SLAllKap
 #SBATCH --nodes=1
 #SBATCH --partition=compute
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=1
 #SBATCH --account=phys030424
-#SBATCH --array=1-51
-#SBATCH --time=02:00:00
-#SBATCH --mem=10G
+#SBATCH --array=1-151
+#SBATCH --time=03:00:00
+#SBATCH --mem=3G
 
 module add languages/julia
 export JULIA_DEPOT_PATH="/user/work/hb21877/.julia"

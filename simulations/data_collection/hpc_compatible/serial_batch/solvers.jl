@@ -2298,7 +2298,7 @@ function np_specloc_solver(
         sequence_id = Tuple{Float64,Float64}[],
         specloc_winding = Float64[],
         specloc_gap = Float64[],
-        # specloc_spectrum = Union{Vector{Float64}, Missing}[],
+        specloc_low_lying_spectrum = Vector{Float64}[],
         kappa = Float64[],
         x0 = Float64[]
     ) for _ in 1:maxid]

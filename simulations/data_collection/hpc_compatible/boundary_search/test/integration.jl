@@ -47,7 +47,7 @@ end
         @test nrow(points) >= 3
         @test all(isfinite, points.gap_min)
         @test all(points.mu .≈ points.u .* points.mu_critical)
-        @test all(value -> parse(Float64, value) ≈ cfg[:Delta] / cfg[:N], points.kappa_values)
+        @test all(value -> parse(Float64, value) ≈ 2 * cfg[:Delta] / cfg[:N], points.kappa_values)
         @test :lowest_eigenvalues in propertynames(points)
         @test !isfile(joinpath(slice_path, "point_results.csv"))
         @test JLD2.load(joinpath(run.run_root, "run_summary.jld2"), "stop_reason") == "completed"
@@ -177,7 +177,7 @@ end
             @test last(run.results).sweep_value ≈ (mode == :delta_down ? 0.1 : cfg[:rho_max])
             if mode == :delta_down
                 BoundarySearch.evaluate_point(last(run.results).sweep_value, 0.5, cfg, BoundarySearch.make_context(cfg))
-                @test received_kappas[] ≈ [last(run.results).Delta / cfg[:N]]
+                @test received_kappas[] ≈ [2 * last(run.results).Delta / cfg[:N]]
             end
         end
     end
