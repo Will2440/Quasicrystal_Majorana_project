@@ -179,16 +179,23 @@ The three-position local scan covered mu = 6.03243–6.03700 with 301 baseline p
 
 The five-position local scan has the same majority labels and all four transition brackets as the three-position scan. In the first island, the majority is 3/5 throughout all 16 samples. In the second, it is 3/5 for three samples and 4/5 for six; neither island is unanimous across positions. The task took 11.7 seconds, with no exclusions or fallbacks. This supports a stable majority classification under the added positions, but confirms spatially mixed localizer labels within the islands.
 
-### Step 2.7 — full-window five-position check at the kappa plateau
+### Step 2.7 results — full-window five-position midpoint
 
-Check whether the center-only plateau at kappa = `2.952e-6` persists when the localizer is sampled at five x0 positions across the central quarter. Keep the physical-mu grid and remaining settings aligned with the existing full-window rho = 4.0 runs.
+At rho = 4.0 and kappa = `2.952e-6`, the five-position scan gives 50 gaps / 99 transitions, versus 49 / 97 center-only. All 97 center-only transition brackets overlap one-to-one; the extra pair creates a narrow majority-topological interval near mu = 6.03446. Only two point labels differ from center-only, and 185/57,084 points have mixed x0 classifications. The task used the full 57,084-point baseline with no fallbacks or exclusions and took 41.4 seconds. This is broadly consistent with center-only, but the high-mu feature appears at both proxy and midpoint kappa.
+
+### Step 2.8–2.9 — run two focused diagnostics in parallel
+
+The midpoint-kappa width of the narrow high-mu feature is unresolved; refine it with five positions and `2e-5` maximum mu spacing. In parallel, run the other candidate-plateau endpoint (`3.542e-6`) over the full mu range with five positions. Together these establish whether the local island persists at the midpoint and whether the full-window majority topology is stable across the proposed kappa interval.
 
 ```bash
-runscripts/submit_diagnostic_array.sh config/diagnostics/array_spatial_x0_rho4_5_positions_kappa_midpoint.jl \
+runscripts/submit_diagnostic_array.sh config/diagnostics/array_spatial_refine_gap_rho4_5_positions_kappa_midpoint.jl \
+  --partition=test --account=phys030424
+
+runscripts/submit_diagnostic_array.sh config/diagnostics/array_spatial_x0_rho4_5_positions_kappa_3_542e-6.jl \
   --partition=test --account=phys030424
 ```
 
-Compare majority-vote transitions and pointwise `topo_fraction` with the center-only result at the same kappa. If spatial mixing changes the detected topology, retain the multi-position consensus explicitly and consider position-resolved output before production. Keep Step 3 gated until spatial behavior and the physically supported kappa prescription are established. Then apply the same prescription to full-scan and skip-enabled runs, and require matching transitions before using skipping for production.
+Submit both one-task commands together if convenient. Compare vote fractions and the high-mu feature width in the local scan, then compare full-window transition brackets and gap counts at `2.952e-6` and `3.542e-6`. If both support the same majority topology, proceed to a full-scan/skip comparison using the five-position convention. If not, continue targeted spatial/kappa checks and retain Step 3 as gated.
 
 ## 3. Measure whether trivial-interior skipping helps
 

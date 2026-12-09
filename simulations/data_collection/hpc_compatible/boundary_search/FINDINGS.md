@@ -158,11 +158,19 @@ The first narrow island remains majority-topological at 3/5 positions for all 16
 
 **Decision:** Check whether this x0-vote behavior persists at the candidate kappa plateau by running a full-window five-position scan at rho = 4.0 and kappa = `2.952e-6`. This will determine whether the center-only plateau survives spatial aggregation across the entire mu window. Do not start skip-efficiency comparisons until that reference is assessed.
 
+### Step 2.7 results — full-window five-position midpoint
+
+The full-window run at rho = 4.0 and kappa = `2.952e-6` used five x0 positions, completed 57,084 baseline points with no exclusions or fallbacks, and took 41.4 seconds. It gives 50 gaps / 99 transitions versus 49 / 97 at the center-only position. All 97 center-only transition brackets match one-to-one; the two extra transitions enclose a majority-topological sample near mu = 6.03446, matching the narrow island seen at the proxy kappa.
+
+Only two sampled phase labels differ from center-only: at mu ≈ 0.50915 the five-position majority is trivial while the center is topological; at mu ≈ 6.03446 the five-position majority is topological while the center is trivial. `topo_fraction` is fractional at 185/57,084 points (0.32%), indicating mixed localizer labels remain concentrated in a small fraction of the full scan. This supports broadly similar center and majority-vote topology, but confirms the narrow high-mu island under the five-position rule at both tested kappas. Its width at midpoint kappa still needs fine-mu resolution.
+
+**Decision:** Run two independent diagnostics in parallel: refine the high-mu island at the midpoint kappa, and test the other end of the candidate kappa plateau (`3.542e-6`) with five positions over the full mu range. If both support the same multi-position topology, proceed with that spatial convention to a full-scan/skip comparison; if not, continue targeted calibration before Step 3.
+
 ## Current interpretation and next test
 
 The resolution test shows that part of the high-rho falloff was numerical under-sampling. Kappa also strongly affects the detected topology, but the invariant sweep alone cannot tell which kappa is physically correct. In particular, stable counts at rho = 4.0 coexist with measurable transition movement, while rho = 3.4 changes topology close to `2*Delta/N`.
 
-The next test is a full-window rho = 4.0 scan at kappa = `2.952e-6`, using five x0 positions over the central quarter and the established `1.2e-4` mu spacing. Compare majority-vote transitions and pointwise `topo_fraction` with the center-only result. Keep skip-efficiency comparisons gated until the spatially aggregated reference is understood. Do not select kappa by maximizing gap count.
+The next batch is two independent rho = 4.0 runs: a fine local five-position scan around mu = 6.03446 at kappa = `2.952e-6`, and a full-window five-position scan at kappa = `3.542e-6`. Submit them together to use the queue efficiently. Compare the local island’s width and vote fraction, then compare full-window majority transitions across the candidate kappa plateau. Keep skip-efficiency comparisons gated until the spatially aggregated reference is understood. Do not select kappa by maximizing gap count.
 
 Once kappa is selected from that physical check, use one consistent prescription in the full-scan and skip-enabled comparisons. Require matching transitions before accepting skip settings for efficiency. Only then proceed to the full rho-Delta window. A lower-Delta continuation and the proposed gradient-predictive overhaul remain later goals, dependent on a clean reference dataset.
 
@@ -175,4 +183,5 @@ Once kappa is selected from that physical check, use one consistent prescription
 - Steps 2.3–2.4: [`runs/diag_step_2.3_2.4/`](runs/diag_step_2.3_2.4/)
 - Step 2.5: [`runs/diag_step_2.5/`](runs/diag_step_2.5/)
 - Step 2.6: [`runs/diag_step_2.6/`](runs/diag_step_2.6/)
+- Step 2.7: [`runs/diag_step_2.7/`](runs/diag_step_2.7/)
 - Staged configs, submission commands, and resource guidance: [`RUN_PLAN.md`](RUN_PLAN.md)
