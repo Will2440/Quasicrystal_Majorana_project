@@ -183,6 +183,27 @@ end
     end
 end
 
+@testset "gap count excludes outer trivial regions" begin
+    mktempdir() do directory
+        cfg = fixture(directory)
+        cfg[:n_rho_slices] = 1
+        classifier[] = (rho, delta, u) ->
+            (0.0 <= u <= 0.2 || 0.4 <= u <= 0.7) ? 1 : 0
+
+        run = BoundarySearch.run_search(cfg)
+        result = only(run.results)
+        points = CSV.read(joinpath(run.run_root, "slices", "slice_0001", "point_results.csv"), DataFrame)
+        sort!(points, :u)
+        labels = points.phase_label
+        topological_regions = count(index -> labels[index] == 1 &&
+            (index == 1 || labels[index - 1] != 1), eachindex(labels))
+
+        @test result.gap_count == 1
+        @test length(result.transitions) == 3
+        @test result.gap_count == topological_regions - 1
+    end
+end
+
 @testset "exclusions and fallback" begin
     for scenario in (:stable, :audit, :confirmation)
         mktempdir() do directory

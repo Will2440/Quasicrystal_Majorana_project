@@ -34,6 +34,25 @@ function progress_log_interval(planned_points::Integer, configured_interval)
     return max(1, cld(max(planned_points, 1), 100))
 end
 
+function count_trivial_gaps(ordered_observations)
+    gap_count = 0
+    in_trivial_gap = false
+    previous_label = nothing
+    for observation in ordered_observations
+        label = observation.phase_label
+        if label == 0
+            !in_trivial_gap && previous_label == 1 && (in_trivial_gap = true)
+        else
+            if in_trivial_gap
+                gap_count += 1
+                in_trivial_gap = false
+            end
+        end
+        previous_label = label
+    end
+    return gap_count
+end
+
 function validate_config(cfg::Dict{Symbol,Any})
     values = SliceSweep.sweep_grid(cfg)
     for key in (:calc_invariant, :calc_lowest_evals)
@@ -306,8 +325,7 @@ function scan_slice(value, execution_id, cfg, ctx, predictions, exclusions, tota
                 converged=right.u-left.u <= cfg[:transition_u_tol]))
         end
         ordered = sort!(collect(values(samples)); by=point -> point.u)
-        gap_count = count(index -> ordered[index].phase_label == 0 &&
-            (index == 1 || ordered[index-1].phase_label != 0), eachindex(ordered))
+        gap_count = count_trivial_gaps(ordered)
         slice_result = (execution_id=execution_id, kind=kind, sweep_value=value, rho=params.rho, Delta=params.Delta,
             sweep_parameter=String(SliceSweep.sweep_parameter(cfg)), mu_critical=params.mu_critical,
             mu_min=cfg[:u_range][1] * params.mu_critical, mu_max=cfg[:u_range][2] * params.mu_critical,
