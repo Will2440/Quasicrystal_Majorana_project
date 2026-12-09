@@ -290,7 +290,17 @@ The `1.5e-5` full scans preserve every same-orientation `3e-5` transition bracke
 
 All 1.5e-5 transitions were bisected (44–46 edges per task) with a maximum physical-mu bracket width of `4.69e-7`; there were no predictions or exclusions. The additional islands each contain one baseline sample at this spacing, with refined boundary separations of about `6e-6` to `25e-6`. Thus the detected islands have nonzero width under the prescribed-kappa signature, but the full counts are still not converged: each halving continues to reveal new intervals. The high-rho drop is much smaller than at `6e-5` (the 1.5e-5 counts decrease from 22 at rho = 3.4 to 20 at rho = 4.0), but do not yet interpret that residual as converged physical behavior.
 
-**Next:** run a paired full-window batch at `7.5e-6` and `3.75e-6` for the same three rho values, retaining `transition_u_tol=1e-7`. This gives two finer grid spacings in one analysis cycle. Compare counts, all prior boundaries, and newly appearing islands; if either resolution still adds features, the count is not converged. The grids are full-window because newly found intervals are spread across mu; local refinement alone would not reveal further missed features.
+The paired full-window scans at `7.5e-6` and `3.75e-6` now agree at every tested rho:
+
+| rho | kappa | gaps / transitions at both caps | same-orientation brackets matched |
+| ---: | ---: | ---: | ---: |
+| 3.4 | `8.539241265e-7` | 22 / 46 | 46 / 46 |
+| 3.8 | `4.848009342e-7` | 23 / 48 | 48 / 48 |
+| 4.0 | `3.708997189e-7` | 22 / 46 | 46 / 46 |
+
+All transitions were bisected, with maximum physical-mu bracket width `4.69e-7`; matched centers differ by at most `3.68e-7`. No transition is unique to either grid, and there were no predictions or exclusions. Compared with `1.5e-5`, rho = 3.4 is unchanged; rho = 3.8 and 4.0 each gain two narrow islands, all of whose boundaries persist at both finer caps. The full-scan counts thus meet the operational convergence check at Delta = 0.001 for these three rho anchors. The large high-rho count falloff seen at `6e-5` is not present: counts are 22, 23 and 22.
+
+Do not continue blanket mu halving at these anchors by default. Use `7.5e-6` with `transition_u_tol=1e-7` as the conservative reference resolution for Gate D, and revisit mu only if the refined rho-Delta mesh exposes new or mismatched transitions. This is convergence evidence at the tested points, not proof that no still-narrower islands exist anywhere between them.
 
 ### Gate D — test rho-Delta sampling at fixed prescribed kappa
 

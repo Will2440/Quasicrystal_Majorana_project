@@ -265,21 +265,40 @@ The transition tables mark every edge `converged=true`, but each has `refinement
 
 **Completed `1.5e-5` test:** the full-window scans used transition tolerance `1e-7` at all three rho values. Counts rose to 22/21/20 gaps at rho = 3.4/3.8/4.0. Every prior `3e-5` transition bracket persisted, and each finer task bisected all transitions to at most `4.69e-7` in physical mu. The new scan found 3/6/5 additional single-baseline-sample islands, so counts remain resolution-sensitive despite precise brackets. The apparent decline from rho = 3.4 to 4.0 is down to two gaps, but is not yet converged.
 
-**Next HPC batch:** run both `7.5e-6` and `3.75e-6` full-window arrays at the same three rho values, keeping the `1e-7` transition tolerance. The six tasks can be submitted together (as two arrays) and analyzed once both finish:
+**Completed paired refinement:** the `7.5e-6` and `3.75e-6` full-window arrays agree:
 
-```bash
-runscripts/submit_diagnostic_array.sh config/diagnostics/array_mu0_surface_low_delta_mu_7_5e-6.jl \
-  --partition=test --account=phys030424
+| rho | gaps / transitions at both caps | brackets matched |
+| ---: | ---: | ---: |
+| 3.4 | 22 / 46 | 46 / 46 |
+| 3.8 | 23 / 48 | 48 / 48 |
+| 4.0 | 22 / 46 | 46 / 46 |
 
-runscripts/submit_diagnostic_array.sh config/diagnostics/array_mu0_surface_low_delta_mu_3_75e-6.jl \
-  --partition=test --account=phys030424
-```
+All boundaries were bisected to a maximum physical-mu bracket width of `4.69e-7`, and no features are unique to either grid. At rho = 3.8 and 4.0, each scan confirms two islands absent at `1.5e-5`; rho = 3.4 is unchanged. This passes the operational mu-convergence criterion at Delta = 0.001 for these representative rho values. The large count drop at high rho is not present at this resolution.
 
-Use the full window: the new islands are distributed across mu, so local-only refinement would not test whether more were missed. Compare counts, preserve/match old transition brackets, and inspect any new islands. Treat a rho result as converged only if the two finer grids agree in count and transition set, with no features unique to one spacing; otherwise continue refinement before Gate D.
+Use `mu_baseline_spacing_max=7.5e-6` and `transition_u_tol=1e-7` as the reference settings for Gate D. Do not blanket-refine further at these anchors unless the rho-Delta mesh test reveals new or inconsistent transitions.
 
 ### Gate D — establish rho-Delta mesh convergence at fixed kappa
 
-With mu resolution fixed at the converged setting, refine rho/Delta sampling and onset tolerances around the high-rho count-loss frontier. Keep the single-gap-count criterion enabled. If the count decrease persists after both Gates C and D at the prescribed kappa, record it as the outcome under the accepted physical assumptions rather than introducing further kappa tuning.
+Use the Gate C mu settings throughout (`7.5e-6` physical-mu cap, `1e-7` transition tolerance, `kappa_mode=:mu0_surface`, and `skip_trivial_interiors=false`). These compact-storage diagnostics do not omit the point results; the run summary and slice tables are stored in JLD2.
+
+First fill the production rho mesh from 3.4 to 4.0 at the exact Delta = 0.001 surface node:
+
+```bash
+runscripts/submit_diagnostic_array.sh config/diagnostics/array_mu0_surface_gate_d_rho_mesh_low_delta.jl \
+  --partition=compute --account=phys030424 --time=02:00:00
+```
+
+Then compare the existing 11-slice Delta mesh with a 21-slice refinement over Delta = 0.02 to 0.001 at rho = 3.4, 3.8, and 4.0. Submit both arrays; they have identical endpoints, rho values, mu settings, and onset tolerance, so differences isolate the Delta sampling density:
+
+```bash
+runscripts/submit_diagnostic_array.sh config/diagnostics/array_mu0_surface_gate_d_delta_mesh_11.jl \
+  --partition=compute --account=phys030424 --time=02:00:00
+
+runscripts/submit_diagnostic_array.sh config/diagnostics/array_mu0_surface_gate_d_delta_mesh_21.jl \
+  --partition=compute --account=phys030424 --time=02:00:00
+```
+
+Compare bounded gap counts, transition tables, and onset brackets between the two Delta meshes; check for pending brackets and any newly appearing or disappearing islands. Use the fixed-Delta rho mesh to identify intervals needing a finer rho step, and refine only those intervals if the count or transition structure changes across adjacent production rho values. If the count decrease persists after both Gates C and D at the prescribed kappa, record it as the outcome under the accepted physical assumptions rather than introducing further kappa tuning.
 
 ### Gate E — optimize search behavior
 
@@ -313,7 +332,11 @@ This final variant uses 5,001 baseline points and tighter padding. Compare both 
 
 ## 4. Rerun the original parameter window
 
-Do this after selecting the mu resolution, kappa, and skip settings from the diagnostic outputs. The supplied starting config uses the archived fixed kappa, 10,001 minimum baseline points, a `2.4e-4` physical-mu spacing cap, and the original rho/Delta window. If diagnostics support a different kappa or skip padding, update those values before submission.
+Gate C has established a repeatable mu reference at the representative high-rho anchors: `kappa_mode=:mu0_surface`, `mu_baseline_spacing_max=7.5e-6`, and `transition_u_tol=1e-7` at Delta = 0.001. The Delta = 0.02 check is stable at `3e-5` for the tested rho values. The large low-Delta count drop does not persist at the finer grid.
+
+The existing [`array_full_window_calibrated.jl`](config/diagnostics/array_full_window_calibrated.jl) is **not ready to submit unchanged**: it still uses fixed `kappa=1e-5`, `1.2e-4` mu spacing, and `skip_trivial_interiors=true`. First complete a focused Gate D rho-Delta mesh check around the high-rho/low-Delta region using the prescribed surface and the validated mu settings. Then compare spatial sampling and skip-enabled scans with an otherwise identical full-scan reference. A strict full-window reference can be run after Gate D with skipping disabled; the skip test is needed before an efficient production rerun, not before collecting an unskipped reference.
+
+For a conservative reference, use compact storage, `kappa_mode=:mu0_surface`, and `skip_trivial_interiors=false`. A uniform `7.5e-6` spacing cap across every Delta slice is conservative but costly; benchmark a representative multi-Delta task before committing the full 61-rho array. Keep `Delta_onset_tol=0.001` and inspect pending onset brackets after the run. The original rho/Delta window and calibrated starting config are:
 
 ```bash
 runscripts/submit_diagnostic_array.sh config/diagnostics/array_full_window_calibrated.jl \
