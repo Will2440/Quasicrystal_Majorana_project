@@ -78,6 +78,17 @@ function np_calc_specloc_signature_sparse_ldlt(
             F = ldlt(M; shift=shift)
             LDmat = sparse(F.LD)
             Dvals = diag(LDmat)
+            pivot_scale = max(maximum(abs, Dvals), 1.0)
+            if minimum(abs, Dvals) <= sqrt(eps(Float64)) * pivot_scale
+                reconstruction = sparse(F)
+                relative_residual = norm(
+                    reconstruction - (L + shift * I), Inf) / max(norm(L, Inf), 1.0)
+                if !isfinite(relative_residual) || relative_residual > 1e-10
+                    @warn "Sparse localizer LDLT reconstruction is unstable; using dense inertia" residual=relative_residual shift=shift maxlog=5
+                    vals = eigvals(Symmetric(Matrix(L)))
+                    return count(vals .> 0.0) - count(vals .< 0.0)
+                end
+            end
             n_pos = count(x -> x > 0.0, Dvals)
             n_neg = count(x -> x < 0.0, Dvals)
             return n_pos - n_neg

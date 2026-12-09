@@ -285,17 +285,53 @@ Use the Gate C mu settings throughout (`7.5e-6` physical-mu cap, `1e-7` transiti
 
 At fixed Delta, the rho = 3.80 island is verified at both `1.875e-6` and `9.375e-7`; its 24-gap transition set is unchanged to floating-point precision. The remaining issue is spatial: center-only scans give 24→23 gaps from rho = 3.60→3.65, while the three-position majority scans give 6→6. Since `x0_count` changes the measured observable, neither result can silently replace the other as the full-sweep reference. See [`FINDINGS.md`](FINDINGS.md).
 
-**Next: low-epsilon/localizer-spectrum probe.** Keep the same single center site (`x0=250`) and rho-Delta grid. Test exact `mu=0` plus `epsilon=10.^collect(-30:1:-10)`; sample 11 surface-relative kappa factors at half-decade intervals from 100 down to `1e-3`. Compute the four localizer eigenvalues nearest zero for every sample and save them alongside the invariant, localizer gap estimate, actual kappa, and phase label. This is 3,872 evaluations. The two threshold summaries continue to report the minimum successful epsilon per rho-Delta-kappa and per rho-Delta node, including the actual kappa values that succeeded.
+**Completed:** the deep-epsilon/localizer-spectrum probe ran all 3,872 center-site evaluations. At `Delta=0.001`, rho = 2–4 show isolated positive labels at epsilon powers around `1e-28`, but these labels switch back to trivial at neighboring epsilon values while the four reported localizer eigenvalues barely change. See [`FINDINGS.md`](FINDINGS.md). The minimum-epsilon summaries are not validated physical thresholds.
 
-Run from `boundary_search/`; the Slurm log files are `logs/mu0_kappa_eps_<jobid>.out` and `.err`, and the data tables are saved in a timestamped directory under `runs/diag_mu0_kappa_epsilon_probe/`.
+**Prepared: independent `mu=0` validation and full-window map.** The attached Kitaev symmetry notebook identifies the real-hopping, real-pairing (`theta=0`) chain as BDI with an integer invariant, but does not state that every quasiperiodic `(rho, Delta)` point must be topological at `mu=0`. The existing findings' topological expectation is therefore treated as a hypothesis, not a premise. The diagnostics below compare the production signature with dense same-matrix inertia, inspect the open-chain BdG spectrum and edge weights, test x0/kappa and epsilon sensitivity, and check finite-size trends. A separate rho-array maps the complete calibrated rho-Delta window at `mu=0`.
+
+The pointwise script is [`mu0_independent_crosscheck.jl`](optimisation_notes/mu0_independent_crosscheck.jl); each case writes a checkpointed `case_summary.csv`, `localizer_spectrum.csv`, and, for the BdG suites, `bdg_spectrum.csv`, plus metadata. Its suites are:
+
+- `anchor`: 18 low-Delta exact-zero cases across rho = 2, 3, 4 and six surface-relative kappas, plus 16 exact-zero BdG/localizer controls across rho = 1, 2, 3, 4 and four Delta values.
+- `spatial`: 36 exact-zero cases at three x0 sites, four kappa factors, and rho = 2, 3, 4.
+- `epsilon`: 240 exact-zero and signed-epsilon cases, including the previous `1e-30`–`1e-10` probe values and a physically resolvable signed ladder through `1e-8`.
+- `finite_size`: 24 exact-zero cases at N = 250, 500, 1000, 2000, using both the N-scaled N=500 surface and the direct finite-N `2*E_bulk_proxy/N` prescription. Each BdG spectrum is computed once per `(rho,N)` and reused for both kappa choices.
+
+The pointwise run commands are:
 
 ```bash
-mkdir -p logs
-sbatch --partition=compute --account=phys030424 --time=02:00:00 \
-  runscripts/mu0_kappa_epsilon_probe.sbatch
+runscripts/mu0_independent_crosscheck.sbatch anchor
+runscripts/mu0_independent_crosscheck.sbatch spatial
+runscripts/mu0_independent_crosscheck.sbatch epsilon
+runscripts/mu0_independent_crosscheck.sbatch finite_size
 ```
 
-If low-Delta/high-rho cases still fail at every epsilon, inspect whether the localizer spectrum approaches zero and whether that tracks the signature. Only then expand to individual sites (not a majority-voted aggregate). Keep the spatial refinement, rho mesh, Delta mesh, and full boundary sweep deferred until the pointwise behavior and exact-zero handling are understood.
+Submit those with the test allocation after loading Julia and creating `logs/`:
+
+```bash
+module load languages/julia/1.10.3
+mkdir -p logs
+sbatch --partition=test --account=phys030424 --time=01:00:00 \
+  runscripts/mu0_independent_crosscheck.sbatch anchor
+sbatch --partition=test --account=phys030424 --time=01:00:00 \
+  runscripts/mu0_independent_crosscheck.sbatch spatial
+sbatch --partition=test --account=phys030424 --time=01:00:00 \
+  runscripts/mu0_independent_crosscheck.sbatch epsilon
+sbatch --partition=test --account=phys030424 --time=01:00:00 \
+  runscripts/mu0_independent_crosscheck.sbatch finite_size
+```
+
+The full calibrated surface mesh uses [`mu0_surface_mesh.jl`](optimisation_notes/mu0_surface_mesh.jl). Its `dense` mode scans the 61 calibrated rho anchors against the union of the 12 calibrated Delta nodes and 51 log-spaced values from `0.001` to `1.0` (61 Delta values per rho; 3,721 `(rho, Delta)` points total). Each task evaluates exact `mu=0` using the prescribed `:mu0_surface` kappa, writes per-rho point results and Delta transition brackets, and checkpoints each point. The array is serialized (`%1`) so it can be submitted alongside the four pointwise jobs without exceeding five concurrent test-partition tasks:
+
+```bash
+sbatch --partition=test --account=phys030424 --time=01:00:00 \
+  --array=1-61%1 runscripts/mu0_surface_mesh.sbatch dense
+```
+
+The full array covers the base nodes, so a separate `base` mesh is not needed. If other test-partition jobs are already active, reduce the array concurrency or wait to submit until the total running tasks is at most five. Each array element has its own one-hour wall-time allowance; the 61 tasks run sequentially under the throttle and can continue overnight. For a local single-rho smoke test, run `julia --project=. optimisation_notes/mu0_surface_mesh.jl dense 61`.
+
+The production localizer now validates sparse-factor reconstruction and falls back to dense inertia when the factorization is unstable. Local validation passes the regression tests and all 240 epsilon cases (production agrees with dense inertia); the independent sparse-LDLT diagnostic still disagrees with dense inertia in 18 epsilon cases. A single-rho dense-mesh smoke test also completed all 61 Delta points at rho = 4 with matching dense and production labels. These local checks validate the diagnostic path, not the full surface or thermodynamic limit.
+
+Read `case_summary.csv` first. The decisive comparisons are: dense inertia versus sparse-LDLT and production invariant; nearest-zero localizer eigenvalues/residuals; BdG positive levels and edge weights; repeatability across sites, kappa prescriptions, epsilon sign/scale, and N. The dense rho-Delta output is the broad map under the prescribed surface, not a proof of convergence in rho/Delta or of topology where the BdG gap is closing. Send back all five run roots, each task's `point_results.csv` and `rho_summary.csv`, plus the four pointwise `case_summary.csv` files and spectra for analysis. Do not resume the broader gap-boundary sweeps until the full rho-Delta map and finite-size trends are analyzed.
 
 Once this pointwise issue is resolved, resume by refining the three-position majority scans at rho = 3.60 and 3.65 to `9.375e-7`; their prior `1.875e-6` jobs took 28.5–29.3 minutes, so use compute with margin:
 

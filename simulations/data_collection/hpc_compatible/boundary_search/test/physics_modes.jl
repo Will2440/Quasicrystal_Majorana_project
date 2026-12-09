@@ -28,6 +28,23 @@ include(joinpath(root, "master.jl"))
     @test Base.summarysize(hamiltonian) < 5_000_000
 end
 
+@testset "unstable sparse LDLT pivots use dense inertia" begin
+    physics = BoundarySearch.DynamicPhysics
+    size = 10
+    mu = 1e-30
+    sequence = [isodd(index) ? 1 : 2 for index in 1:size]
+    hamiltonian = physics.sparse_real_bdg_hamiltonian(
+        size, [1.0, 4.0], mu, 0.001, sequence)
+    position, gamma = physics.build_operators_block_basis(size)
+    localizer = hamiltonian +
+        1e-7 .* (gamma * sparse(Diagonal(position.diag .- size / 2)))
+    dense_values = eigvals(Symmetric(Matrix(localizer)))
+    dense_signature = count(>(0.0), dense_values) - count(<(0.0), dense_values)
+
+    @test minimum(abs, dense_values) > 1e-6
+    @test physics.np_calc_specloc_signature_sparse_ldlt(localizer) == dense_signature
+end
+
 @testset "localizer calculation modes" begin
     physics = BoundarySearch.DynamicPhysics
     args = (4, [1.0, 1.5], 0.7, 0.2, [1, 2, 1, 2], [2.0], [0.01])
@@ -55,7 +72,8 @@ end
     @test_throws ErrorException BoundarySearch.validate_config(config)
     config[:N] = 4
     config[:calc_lowest_evals] = false
-    context = (sequence=[1, 2, 1, 2], gamma=0.5, x0s=[2.0], fixed_mu_critical=nothing)
+    context = (sequence=[1, 2, 1, 2], gamma=0.5, x0s=[2.0],
+        fixed_mu_critical=nothing, kappa_surface=nothing)
     point = BoundarySearch.evaluate_point(1.5, 0.3, config, context)
     @test point.phase_label in (0, 1)
     @test ismissing(point.gap_min)

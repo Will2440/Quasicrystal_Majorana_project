@@ -409,7 +409,28 @@ Positive phase factors (relative to the surface kappa; factor order is `[100,10,
 
 These results are the same at exact zero and epsilon. At the target `Delta=0.001`, the center site is trivial for rho = 2, 3, and 4 across the entire tested `0.001–100` kappa-factor range; rho = 1 is topological only at the two largest factors. Therefore the surface kappa alone is not the explanation within this sampled range, and the epsilon criterion fails specifically in the higher-rho, low-Delta region. At `Delta=0.01016697447`, rho = 3 and 4 are positive only at factor 1, so that isolated sample does not establish a kappa interval.
 
-This rules out neither a spatial dependence nor a successful kappa range outside the tested factors. The next center-site probe extends epsilon downward to `10.^collect(-30:1:-10)`, saves the four localizer eigenvalues nearest zero, and densifies the same surface-relative kappa-factor range from 100 to `1e-3` at half-decade spacing. If the low-Delta/high-rho cases still fail, the saved eigenvalues will help distinguish a stable trivial signature from near-zero numerical sensitivity before testing individual sites.
+#### Deep-epsilon/localizer-spectrum probe — complete (2026-12-09)
+
+The 3,872-point run completed on the single center site (`x0=250`), with exact `mu=0`, epsilon values `10^-30` through `10^-10`, and 11 half-decade kappa multipliers from 100 to `1e-3` relative to the surface. It saved the four shift-invert localizer eigenvalue estimates nearest zero for each point.
+
+At `Delta=0.001`, the smallest sampled positive epsilon with any `phase_label=1` was:
+
+| rho | Minimum sampled epsilon | Kappa factors positive at that epsilon |
+| ---: | ---: | :--- |
+| 1 | `1e-30` | 3.162, 10, 31.623 |
+| 2 | `1e-28` | 0.001, 0.1 |
+| 3 | `1e-28` | 0.001, 0.003162, 0.031623, 0.1, 0.316228 |
+| 4 | `1e-29` | 0.316228 |
+
+These are not stable epsilon thresholds: at rho = 2–4 the exact-zero labels are all trivial, while positive labels appear only at isolated epsilon powers and then switch back to trivial at neighboring powers. For example, at rho = 4 and kappa factor `0.316228`, the phase changes from 0 at `mu=0` to 1 at `1e-29` and back to 0 at `1e-28`; the reported minimum absolute localizer eigenvalue remains about `5.9583e-5` throughout. The four saved eigenvalues are also nearly unchanged across those samples.
+
+If those four values are truly the closest-to-zero eigenvalues, a `1e-29` change in `mu` cannot change the inertia while the localizer remains separated from zero by roughly `6e-5`. The same-matrix cross-check below resolves the observed inconsistency as sparse-LDLT numerical instability; do not interpret the summary's minimum epsilon as a physical onset or use these isolated positive labels as validated topology.
+
+The independent cross-check is implemented in [`mu0_independent_crosscheck.jl`](optimisation_notes/mu0_independent_crosscheck.jl). The first local Julia 1.10.3 pass found 18 sparse-LDLT/dense-inertia disagreements among 240 epsilon cases, with reconstruction residuals reaching `6.07e14`. The production localizer now checks the sparse-factor reconstruction and falls back to dense inertia when that factorization is unstable. After this change, all 240 production invariants agree with the dense same-matrix signature divided by two; the standalone sparse diagnostic still disagrees with dense inertia at 18 cases. The regression tests pass (148 localizer checks, 2 unstable-pivot checks, and 20 calculation-mode checks). This fixes the observed numerical misclassification, but does not by itself establish the thermodynamic phase.
+
+The local `N=500` BdG controls also show no near-zero (`abs(E) <= 1e-10`) states at Delta = 0.001 for rho = 1, 2, 3 or 4; at rho = 4 the nearest positive level is `7.27e-5`, and its mode has only 0.34% of its weight in the outer 20 sites. At larger Delta, the controls recover near-zero edge-localized states. These results challenge the blanket expectation of topology at mu = 0 in the low-Delta region, but finite-size and possible gapless behavior still need the multi-N and dense rho-Delta runs before assigning a thermodynamic phase.
+
+The full rho-Delta diagnostic computes dense LAPACK eigenvalues of each mu=0 localizer and stores the dense inertia beside the production result; unresolved near-zero spectra are flagged rather than forced into a phase label. A local dense-mesh smoke test at rho = 4 completed 61 Delta points with zero dense/production label disagreements (52 topological, 9 trivial, no unresolved points, and one transition in each classification). This validates the diagnostic path at one rho only, not the full surface or thermodynamic limit. Keep broad boundary sweeps and site expansion deferred until the full dense map and finite-size trends are analyzed.
 
 ### Gate E — tune other algorithm settings
 
