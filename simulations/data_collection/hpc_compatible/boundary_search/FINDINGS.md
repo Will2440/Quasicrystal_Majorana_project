@@ -256,11 +256,11 @@ The narrower features separate into two cases:
 
 - At rho = 3.4, the trivial-phase interval near `mu = 5.015` now contains three adjacent baseline samples (`5.015028`, `5.015058`, `5.015088`). Its transition centers are `5.015013` and `5.015103`; the feature is supported at both resolutions.
 - At rho = 4.0, the topological island near `mu = 3.8759` contains two adjacent samples (`3.875896`, `3.875926`). Its transition centers, `3.875881` and `3.875941`, are separated beyond their brackets, confirming a narrow but nonzero interval.
-- The other rho = 4.0 topological sample at `mu = 6.014978` remains isolated: its transition centers (`6.014963`, `6.014993`) have brackets that meet at that single sample. Its width is not resolved, even though its transition brackets overlap the `6e-5` brackets.
+- The other rho = 4.0 topological sample near `mu = 6.014978` initially remained isolated at `3e-5`; the targeted scan below resolves it as a finite, very narrow island.
 
-Thus, the rho 3.8 to 4.0 count drop does not appear at either fine resolution. Counts and broad transition structure are stable through `3e-5`; only the ultra-narrow rho = 4.0 feature needs targeted follow-up. Do not spend another full-window scan on it.
+The targeted rho = 4.0 scan covered `mu = 6.0144–6.0155` with 501 baseline points, a `3e-6` spacing cap, and `transition_u_tol=1e-8`. It evaluated 513 points total (12 transition-refinement evaluations), had no exclusions or predictions, and took 12.15 seconds. The two converged transition centers are `6.0149511516` (`0 -> 1`) and `6.0149786516` (`1 -> 0`); each bracket is only `3.4375e-8` wide and the brackets are disjoint. The resulting topological island has width about `2.75e-5` in mu and is sampled at 13 baseline points. The local scan's `gap_count=0` is expected for a cropped window: the bounded-gap counter does not count the incomplete trivial interval at its upper edge. Use its two transitions and point labels to characterize the island, not its gap count.
 
-**Next:** run a local rho = 4.0 scan around `mu = 6.01498`, using `mu_baseline_spacing_max=3e-6` and `transition_u_tol=1e-8`. This should decide whether the single-sample island has finite width. Then continue Gate C at the lower target Delta (`0.001`), retaining the surface kappa and full-scan reference.
+At Delta = 0.02, the rho 3.8 to 4.0 count drop is absent at both `6e-5` and `3e-5`, and the apparently single-sample rho = 4.0 island is a real finite-width feature. Continue Gate C at the lower target Delta (`0.001`), retaining the surface kappa and full scans.
 
 ### Gate D — test rho-Delta sampling at fixed prescribed kappa
 

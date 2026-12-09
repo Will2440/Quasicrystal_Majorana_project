@@ -257,16 +257,19 @@ Every coarse transition bracket persists at the finer cap. The finer scans add o
 
 **Completed refinement:** the `3e-5` full scans at rho = 3.4 and 4.0 reproduce the `6e-5` counts and all same-orientation transition brackets (99/99 and 107/107 overlaps). No points were predicted or excluded. The rho = 3.4 trivial-phase interval now has three adjacent samples, and the first rho = 4.0 topological island has two. Both are supported at this resolution. The second rho = 4.0 island near `mu = 6.014978` still consists of one topological sample, with its transition brackets meeting at that sample; its width remains unresolved.
 
-**Next HPC test:** locally refine only the unresolved rho = 4.0 feature near `mu = 6.014978`. The config scans `mu ~= 6.0144–6.0155` (equivalently `u ~= 1.0536414–1.0538341`), with at least 501 baseline points, a `3e-6` physical-mu spacing cap, and transition tolerance `1e-8`. It keeps the exact Delta = 0.02 surface kappa and disables skipping:
+**Completed local refinement:** the targeted rho = 4.0 scan at `mu ~= 6.0144–6.0155` found two converged transitions at `6.0149511516` and `6.0149786516`, with disjoint brackets only `3.4375e-8` wide. The finite topological island between them is about `2.75e-5` wide and contains 13 baseline samples at the local `~2.2e-6` spacing. The cropped scan's `gap_count=0` is not a full-window gap count and does not contradict the island: its bounded-gap counter omits an interval that reaches the scan's upper endpoint. The task evaluated 513 points total and took 12.15 seconds.
+
+**Next HPC test:** establish mu convergence at the lower target Delta (`0.001`), still using exact surface kappa, full scans and `skip_trivial_interiors=false`. Two arrays compare physical-mu caps `6e-5` and `3e-5` at rho = 3.4, 3.8 and 4.0. Submit both from the boundary-search directory:
 
 ```bash
-runscripts/submit_diagnostic_array.sh config/diagnostics/array_mu0_surface_mu_local_rho4_feature.jl \
+runscripts/submit_diagnostic_array.sh config/diagnostics/array_mu0_surface_low_delta_mu_6e-5.jl \
+  --partition=test --account=phys030424
+
+runscripts/submit_diagnostic_array.sh config/diagnostics/array_mu0_surface_low_delta_mu_3e-5.jl \
   --partition=test --account=phys030424
 ```
 
-This is a single task and a small fraction of a full-window scan. If the island spans multiple points and its two transition brackets remain disjoint, accept it as resolved at this accuracy. If it disappears or remains only one sample, record it as below the current resolution and avoid further full-window refinement.
-
-After the local check, continue Gate C at the lowest target Delta (`0.001`) with the surface mode, full scans, and trivial-interior skipping disabled. Compare physical-mu caps of `6e-5` and `3e-5` at the representative rho values; only after that lower-Delta check should Gate D refine the rho-Delta onset mesh.
+Each array has three tasks. Compare counts and same-orientation transition brackets between resolutions; the exact Delta slice avoids interpolation. Once this lower-Delta check is understood, proceed to Gate D's rho-Delta mesh refinement.
 
 ### Gate D — establish rho-Delta mesh convergence at fixed kappa
 
