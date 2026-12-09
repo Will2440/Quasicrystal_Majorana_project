@@ -80,7 +80,7 @@ Both use Delta = 0.02 and the same rho values and physical-mu spacing. In the im
 
 ### Complete Step 2 results and follow-up
 
-The full kappa sweep completed without fallbacks or exclusions; all listed transition refinements converged. Each task took about 24–26 seconds at the same physical-mu spacing.
+The full kappa sweep completed without fallbacks or exclusions; all listed transition refinements converged. Each task took about 22–26 seconds at the same physical-mu spacing.
 
 | kappa | Basis | rho 3.4 gaps / transitions | rho 4.0 gaps / transitions |
 | ---: | --- | ---: | ---: |
@@ -88,22 +88,41 @@ The full kappa sweep completed without fallbacks or exclusions; all listed trans
 | `2e-5` | Below `2*Delta/N` | 37 / 73 | 27 / 52 |
 | `4e-5` | Below `2*Delta/N` | 27 / 53 | 22 / 42 |
 | `8e-5` | `2*Delta/N` estimate | 20 / 38 | 13 / 24 |
+| `8.5e-5` | 1.0625x estimate | 20 / 38 | 13 / 24 |
+| `9e-5` | 1.125x estimate | 19 / 36 | 13 / 24 |
 | `1e-4` | 1.25x estimate | 17 / 32 | 13 / 24 |
 | `1.2e-4` | 1.5x estimate | 15 / 28 | 11 / 20 |
 
-The downward count trend as kappa rises is consistent with the warning that very small kappa can overcount; it is not a reason to choose the smallest kappa. The below-estimate runs document that behavior but are not candidates for production. The estimate `8e-5` is promising but not yet shown stable: from `8e-5` to `1e-4`, rho 3.4 loses three gaps, while rho 4.0 keeps 13 gaps but its transition positions move (only 16 of 24 transition brackets overlap; the largest center shift is about `7.2e-4`). At `1.2e-4`, both endpoint counts drop further. Thus there is not yet a demonstrated common stable range around the estimate.
+The downward count trend as kappa rises is consistent with the warning that very small kappa can overcount; it is not a reason to choose the smallest kappa. The below-estimate runs document that behavior but are not candidates for production.
 
-Next, sample two closer values just above the estimate at the same endpoints and resolution:
+The `8.5e-5` and `9e-5` follow-ups do **not** establish one stable topology across both rho endpoints:
+
+- At rho 4.0, the count remains 13 gaps / 24 transitions from `8e-5` through `1e-4`. The physical-mu transition brackets match pairwise across `8e-5`, `8.5e-5`, and `9e-5` (24/24 at each adjacent comparison); their largest center shift is about `1.2e-4`, at the bracket-resolution scale. From `9e-5` to `1e-4`, only 20/24 brackets overlap, so equal counts alone do not establish boundary-position stability.
+- At rho 3.4, `8e-5` and `8.5e-5` both report 20 gaps / 38 transitions, but only 32/38 transition brackets overlap. Raising kappa to `9e-5` changes the result to 19 gaps / 36 transitions; the pair near `mu=3.2920` and `3.2927` at `8.5e-5` is absent. Other transitions near `mu=3.52` and `4.70` also shift.
+
+Here, bracket matching compares the closed physical-mu intervals in `transition_boundaries.csv`; endpoint-touching intervals count as overlap. This makes the rho-4 agreement just above the estimate encouraging, but the rho-3.4 sensitivity prevents selecting a common production kappa from these runs. At `1.2e-4`, counts decrease further at both endpoints. These results and the overall analysis aims are tracked in [FINDINGS.md](FINDINGS.md).
+
+**Next run: continue Step 2 with mu=0-guided kappa values.** Use the sampled rho-Delta surface in [FINDINGS.md](FINDINGS.md) as the current guide; do not add a mu-resolved eigensolve at this stage. At Delta = 0.02, test approximately `5.31e-6` and `8.0e-6` at rho = 3.4, and `2.36e-6` and `3.54e-6` at rho = 4.0. Compare transition structure with the existing `1e-5` reference. Treat near-zero modes as possible mid-gap phason modes and smooth/interpolate those samples where appropriate. Do not choose kappa by maximizing counts or submit the skip/full-window comparisons until a physically credible kappa range is established.
+
+The four configs below each run a full baseline scan at one rho and one kappa, using Delta = 0.02 and the `1.2e-4` physical-mu spacing cap. Run from this directory after loading Julia 1.10.3. Each command creates a single-task Slurm array; the diagnostic launcher uses its 12-CPU, 100-GB, 15-minute default allocation.
 
 ```bash
-runscripts/submit_diagnostic_array.sh config/diagnostics/array_kappa_user_8_5e-5.jl \
+runscripts/submit_diagnostic_array.sh config/diagnostics/array_kappa_mu0_rho3_4_5_307e-6.jl \
   --partition=test --account=phys030424
 
-runscripts/submit_diagnostic_array.sh config/diagnostics/array_kappa_user_9e-5.jl \
+runscripts/submit_diagnostic_array.sh config/diagnostics/array_kappa_mu0_rho3_4_7_96e-6.jl \
+  --partition=test --account=phys030424
+
+runscripts/submit_diagnostic_array.sh config/diagnostics/array_kappa_mu0_rho4_2_362e-6.jl \
+  --partition=test --account=phys030424
+
+runscripts/submit_diagnostic_array.sh config/diagnostics/array_kappa_mu0_rho4_3_542e-6.jl \
   --partition=test --account=phys030424
 ```
 
-These are 1.0625x and 1.125x `2*Delta/N`; use them to check whether the bound-based candidate is stable just above its estimate, not to maximize gap count. If transition structure continues to shift, do not advance to Step 3 yet: estimate the mu-dependent `2*E_bulk(mu)/L` threshold at a small, representative set of mu values, then choose a physically supported kappa interval. Only after selecting a usable kappa prescription should the full-scan and skip-enabled configs be set consistently and run. If `:delta_over_L` is selected, set that mode in every comparison config so kappa follows `2*Delta/N` across the Delta sweep; carry the same prescription into the full-window config.
+Compare each output's `transition_boundaries.csv` and `slice_summary.csv` with the corresponding rho in the existing `1e-5` run and with the paired kappa value above. Assess count and boundary-position stability; do not combine the kappas into one config.
+
+After this diagnostic, select a physically supported kappa prescription and apply it identically to the full-scan reference and skip-enabled runs. If `:delta_over_L` is selected, set that mode in every comparison config so kappa follows `2*Delta/N` across the Delta sweep; carry the same prescription into the full-window config. Then proceed to Step 3 and require the skip-enabled transitions to match the full-scan reference before using the optimization for production.
 
 ## 3. Measure whether trivial-interior skipping helps
 

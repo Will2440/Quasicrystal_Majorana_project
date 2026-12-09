@@ -46,3 +46,17 @@ N.B. repeated running of the solver.jl script in the same Julia REPL will lead t
 [30/09/2025]
 - Only the hp and np_generic_solver functions are tested fully integrated with the UserOptions architecture. The mu_loop and N_loop functions need to be updated.
 - Need to add the Arpack routine versions of the solving function.
+
+## Boundary-search kappa estimate
+
+[`kappa_bound_mu0_grid.jl`](kappa_bound_mu0_grid.jl) samples the second-lowest positive BdG eigenvalue at `mu=0` on a coarse rho-Delta grid for the N=500 boundary-search sequence. It uses the boundary-search Hamiltonian constructor, sets BLAS to at most 10 threads, and writes the eigenvalue samples and run metadata under `results/`.
+
+Run it from the repository root with:
+
+```bash
+JULIA_NUM_THREADS=10 julia --threads=10 \
+  --project=simulations/data_collection/hpc_compatible/boundary_search \
+  simulations/data_collection/local_machine/kappa_bound_mu0_grid.jl
+```
+
+The resulting `2*E_bulk_proxy/N` values are an initial interpolation surface, not a certified bound for all chemical potentials. See the boundary-search [FINDINGS.md](../hpc_compatible/boundary_search/FINDINGS.md) for the analysis and next validation step.

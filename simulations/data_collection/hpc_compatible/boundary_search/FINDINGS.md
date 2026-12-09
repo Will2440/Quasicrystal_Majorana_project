@@ -1,0 +1,98 @@
+# Boundary-search diagnostic findings
+
+## Aims
+
+This analysis is meant to produce a reliable and efficient setup for finding gap boundaries in the target rho-Delta space, especially at higher rho and lower Delta. The immediate concern is the observed falloff in gap count as rho increases at fixed Delta: determine which part is a real feature and which part comes from search resolution or spectral-localizer kappa.
+
+The preferred order is to establish correctness with the smallest necessary changes, then optimize runtime:
+
+1. Resolve physical-mu sampling well enough that the detected boundaries and counts are stable under refinement.
+2. Choose kappa using the physical lower-bound rationale, approximately `2*E_bulk(mu)/N`, rather than treating the largest gap count as the best result. `2*Delta/N` is a useful inexpensive estimate to test, not a guarantee.
+3. Only after a reliable full-scan reference is established, tune `skip_trivial_interiors` and verify that it reproduces the reference.
+4. Use the resulting clean dataset to evaluate more substantial predictive searches, including the proposed linear rho-Delta boundary trends.
+
+For these diagnostics, success means reproducible gap counts and transition positions under the relevant numerical refinements, a kappa prescription consistent with the physical bound, converged transition refinements, and no silently excluded or unresolved features. Runtime improvements are secondary to those checks.
+
+## Findings by test step
+
+### Step 1 — physical-mu resolution
+
+The first comparison used Delta = 0.02 and a historical fixed kappa of `1e-5`.
+
+| rho | Uniform u, 10,001 points | Physical-mu spacing <= `2.4e-4` | <= `1.2e-4` | <= `6e-5` |
+| ---: | ---: | ---: | ---: | ---: |
+| 3.4 | 46 | 47 | 47 | — |
+| 3.6 | 40 | 44 | — | — |
+| 3.8 | 32 | 38 | — | 38 |
+| 4.0 | 25 | 31 | 32 | 32 |
+
+**Finding:** Uniform spacing in `u=mu/mu_critical` becomes too coarse in physical mu as rho rises, and misses gaps. The physical-mu grid recovers some of the apparent high-rho falloff, including a narrow interval near rho = 4.0 and `mu ~= 6.03272–6.03284`. The extra-fine run retained the same counts at rho = 3.8 and 4.0, with all tested transition brackets overlapping the corresponding coarser results.
+
+**Decision:** Use a maximum physical-mu baseline spacing of `1.2e-4` for subsequent comparisons. The decrease from 47 gaps at rho = 3.4 to 32 at rho = 4.0 remains at this resolution, so sampling resolution alone does not explain the full falloff. Further halving was not justified by these tests.
+
+### Step 2 — kappa sensitivity at Delta = 0.02
+
+All comparisons use the `1.2e-4` physical-mu spacing cap, full baseline scans, and rho endpoints 3.4 and 4.0. In this implementation, `:delta_over_L` means `2*Delta/N`; for Delta = 0.02 and N = 500, the estimate is `8e-5`.
+
+| kappa | Relation to estimate | rho 3.4 gaps / transitions | rho 4.0 gaps / transitions |
+| ---: | --- | ---: | ---: |
+| `1e-5` | Historical fixed value | 47 / 93 | 32 / 63 |
+| `2e-5` | Below estimate | 37 / 73 | 27 / 52 |
+| `4e-5` | Below estimate | 27 / 53 | 22 / 42 |
+| `8e-5` | `2*Delta/N` | 20 / 38 | 13 / 24 |
+| `8.5e-5` | 1.0625x estimate | 20 / 38 | 13 / 24 |
+| `9e-5` | 1.125x estimate | 19 / 36 | 13 / 24 |
+| `1e-4` | 1.25x estimate | 17 / 32 | 13 / 24 |
+| `1.2e-4` | 1.5x estimate | 15 / 28 | 11 / 20 |
+
+All reported transition refinements converged; the runs had no fallbacks or exclusions and took about 22–26 seconds per task.
+
+**Finding — count behavior:** Counts decrease as kappa rises. This is consistent with the warning that too-small kappa can produce extra apparent gaps; it is not evidence that the high-count, low-kappa result is more accurate.
+
+**Finding — endpoint comparison:** At rho = 4.0, the reported topology is stable by count from `8e-5` through `1e-4` (13 gaps / 24 transitions). Between `8e-5`, `8.5e-5`, and `9e-5`, all 24 physical-mu transition brackets match pairwise at each adjacent comparison; maximum center shift is about `1.2e-4`, at the bracket-resolution scale. The `9e-5` to `1e-4` comparison has only 20/24 overlapping brackets despite unchanged counts, so count agreement is not sufficient to establish boundary-position stability.
+
+At rho = 3.4, `8e-5` and `8.5e-5` both report 20 gaps / 38 transitions, but only 32/38 transition brackets overlap. At `9e-5`, the result becomes 19 gaps / 36 transitions; the transition pair near `mu ~= 3.2920` and `3.2927` present at `8.5e-5` is absent. Several other transitions, including neighborhoods near `mu ~= 3.52` and `4.70`, shift outside their previous brackets. Thus the apparent high-rho stability does not extend across both rho endpoints.
+
+Bracket overlap here means intersection of the closed physical-mu intervals from `transition_boundaries.csv`; intervals touching at an endpoint count as overlap. This is a conservative comparison at the resolution reported by the search, not proof that the underlying physical boundaries are identical.
+
+**Decision:** The tested values do not identify a common, physically supported kappa with stable boundary structure at both endpoints. Do not choose kappa by maximizing gap counts, and do not yet run the trivial-interior skipping or full-window comparisons.
+
+### Supplemental diagnostic — coarse mu=0 bulk-gap grid
+
+To check whether the physical kappa scale changes across the rho-Delta window, a local spectrum diagnostic sampled `rho = [1, 2, 3, 3.4, 3.6, 3.8, 4]` and `Delta = [1, 0.177828, 0.031623, 0.02, 0.005623, 0.001, 0.0005]` at `mu=0`. It used N = 500, `t1=1`, `t2=rho`, and the same selected sequence as the boundary search (slope and phason `0.6180339887...`). The script uses the boundary-search BdG Hamiltonian constructor and a dense symmetric eigensolve; it saves the three lowest positive eigenvalues and their count, without storing eigenvectors or the full spectrum. For each point it records the second-lowest strictly positive eigenvalue as `E_bulk_proxy`, then calculates `kappa_proxy = 2*E_bulk_proxy/N`.
+
+The measured kappa-proxy surface is:
+
+| rho | Delta=1 | 0.177828 | 0.031623 | 0.02 | 0.005623 | 0.001 | 0.0005 |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1.0 | 8.00e-3 | 1.42e-3 | 2.57e-4 | 1.66e-4 | 5.94e-5 | 3.04e-5 | 2.77e-5 |
+| 2.0 | 5.74e-3 | 7.17e-4 | 8.08e-5 | 4.72e-5 | 1.52e-5 | 8.48e-6 | 7.88e-6 |
+| 3.0 | 4.15e-3 | 3.04e-4 | 1.83e-5 | 9.54e-6 | 2.72e-6 | 1.57e-6 | 1.47e-6 |
+| 3.4 | 3.68e-3 | 2.19e-4 | 1.06e-5 | 5.31e-6 | 1.47e-6 | 8.54e-7 | 8.02e-7 |
+| 3.6 | 3.47e-3 | 1.86e-4 | 8.12e-6 | 4.01e-6 | 1.10e-6 | 6.40e-7 | 6.02e-7 |
+| 3.8 | 1.10e-16* | 1.59e-4 | 6.29e-6 | 3.07e-6 | 8.27e-7 | 4.85e-7 | 4.56e-7 |
+| 4.0 | 3.10e-3 | 1.37e-4 | 4.92e-6 | 2.36e-6 | 6.30e-7 | 3.71e-7 | 3.49e-7 |
+
+Values are `2*E_bulk_proxy/N`; per-point eigenvalue summaries are in [`samples.csv`](../../local_machine/results/kappa_bound_mu0_2026-12-09-12-22-08/samples.csv), with method and selected-sequence metadata in [`metadata.txt`](../../local_machine/results/kappa_bound_mu0_2026-12-09-12-22-08/metadata.txt).
+
+**Finding — rho dependence:** At Delta = 0.02, the estimate falls from `1.664e-4` at rho = 1 to `5.307e-6` at rho = 3.4 and `2.362e-6` at rho = 4. This is about 15x and 34x below `2*Delta/N = 8e-5` at the two Step 2 endpoints. The effective scale is therefore strongly squeezed with rho in the region of the kappa comparison.
+
+**Finding — Delta dependence:** The rho dependence is not captured by a single multiplier on `2*Delta/N`. At rho = 4, the ratio `kappa_proxy/(2*Delta/N)` changes from about `0.0295` at Delta = 0.02 to `0.1747` at Delta = 0.0005. At rho = 1 it is already `2.08` at Delta = 0.02 and rises further at the smaller Delta samples. A rho-Delta lookup/interpolation is more promising than either a universal fixed kappa or a rho-only correction.
+
+**Caveat — near-zero modes and interpolation:** At rho = 3.8, Delta = 1, the saved grid run's three lowest positive values are approximately `1.07e-16`, `2.75e-14`, and `0.819`; a repeat eigensolve returned two values of order `1e-14` before the `0.819` level. The second-positive proxy is therefore dominated by near-zero modes at this point. The working physical interpretation is that additional near-zero positive eigenvalues can be mid-gap phason modes; they do not automatically imply a bulk-gap closing. Smooth or interpolate over such samples where appropriate, while retaining the raw eigenvalues as flags. The strict positive-eigenvalue count ranges from 499 to 501 because near-zero values can change sign at floating-point precision; the CSV retains the first three positive values and the count to flag such cases. At small Delta, finite-size level spacing also matters: these estimates are for N = 500 and should not be transferred to another N without recalibration.
+
+**Decision:** This coarse grid supports the proposed rho- and Delta-dependent kappa prescription as a practical route. For now, use the mu=0 samples as the guide and treat the bound as a rho-Delta function, without adding a mu-resolved eigensolve to the next run. The script is [`kappa_bound_mu0_grid.jl`](../../local_machine/kappa_bound_mu0_grid.jl); it completed the 49 dense eigensolves in about four minutes using 10 BLAS threads.
+
+## Current interpretation and next test
+
+The resolution test shows that part of the high-rho falloff was numerical under-sampling. Kappa also strongly affects the detected topology, but the invariant sweep alone cannot tell which kappa is physically correct. In particular, stable counts at rho = 4.0 coexist with measurable transition movement, while rho = 3.4 changes topology close to `2*Delta/N`.
+
+The next test should validate kappa against boundary-search outputs at Delta = 0.02 using values guided by the mu=0 surface. At rho = 3.4, test around `5.31e-6` and `8.0e-6` (the measured proxy and 1.5x); at rho = 4.0, test around `2.36e-6` and `3.54e-6`. Compare the transition structure with the existing `1e-5` reference, looking for a physically credible stable range rather than the largest count. This is a Step 2 continuation; do not begin the skip-efficiency comparison until the kappa prescription has been tested.
+
+Once kappa is selected from that physical check, use one consistent prescription in the full-scan and skip-enabled comparisons. Require matching transitions before accepting skip settings for efficiency. Only then proceed to the full rho-Delta window. A lower-Delta continuation and the proposed gradient-predictive overhaul remain later goals, dependent on a clean reference dataset.
+
+## Run-data references
+
+- Step 1: [`runs/diag_step_1/`](runs/diag_step_1/)
+- Step 2: [`runs/diag_step_2/`](runs/diag_step_2/)
+- Staged configs, submission commands, and resource guidance: [`RUN_PLAN.md`](RUN_PLAN.md)
