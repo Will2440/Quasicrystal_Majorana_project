@@ -104,7 +104,7 @@ Here, bracket matching compares the closed physical-mu intervals in `transition_
 
 **Next run: continue Step 2 with mu=0-guided kappa values.** Use the sampled rho-Delta surface in [FINDINGS.md](FINDINGS.md) as the current guide; do not add a mu-resolved eigensolve at this stage. At Delta = 0.02, test approximately `5.31e-6` and `8.0e-6` at rho = 3.4, and `2.36e-6` and `3.54e-6` at rho = 4.0. Compare transition structure with the existing `1e-5` reference. Treat near-zero modes as possible mid-gap phason modes and smooth/interpolate those samples where appropriate. Do not choose kappa by maximizing counts or submit the skip/full-window comparisons until a physically credible kappa range is established.
 
-The four configs below each run a full baseline scan at one rho and one kappa, using Delta = 0.02 and the `1.2e-4` physical-mu spacing cap. Run from this directory after loading Julia 1.10.3. Each command creates a single-task Slurm array; the diagnostic launcher uses its 12-CPU, 100-GB, 15-minute default allocation.
+The following four commands ran full baseline scans at one rho and one kappa, using Delta = 0.02 and the `1.2e-4` physical-mu spacing cap. They are retained for reproducibility. Each creates a single-task Slurm array; the diagnostic launcher uses its 12-CPU, 100-GB, 15-minute default allocation.
 
 ```bash
 runscripts/submit_diagnostic_array.sh config/diagnostics/array_kappa_mu0_rho3_4_5_307e-6.jl \
@@ -120,7 +120,34 @@ runscripts/submit_diagnostic_array.sh config/diagnostics/array_kappa_mu0_rho4_3_
   --partition=test --account=phys030424
 ```
 
-Compare each output's `transition_boundaries.csv` and `slice_summary.csv` with the corresponding rho in the existing `1e-5` run and with the paired kappa value above. Assess count and boundary-position stability; do not combine the kappas into one config.
+Step 2.1 results:
+
+| rho | kappa proxy | Gaps / transitions | 1.5x proxy | Gaps / transitions | `1e-5` reference | Gaps / transitions |
+|---:|---:|---:|---:|---:|---:|---:|
+| 3.4 | `5.307e-6` | 49 / 97 | `7.961e-6` | 51 / 101 | `1e-5` | 47 / 93 |
+| 4.0 | `2.362e-6` | 52 / 103 | `3.542e-6` | 49 / 97 | `1e-5` | 32 / 63 |
+
+All four completed without fallbacks or exclusions, and all transition refinements converged (about 24–26 seconds per task). The count dropoff disappears at the proxy values, but the count responds non-monotonically to kappa between rho endpoints and transition structure still differs from the `1e-5` reference. See [FINDINGS.md](FINDINGS.md) for bracket-overlap analysis.
+
+### Step 2.2 — refine the kappa bracket
+
+These four next configs again use full baseline scans at Delta = 0.02 with physical-mu spacing capped at `1.2e-4`. They test 1.25x and 1.75x the proxy at rho = 3.4, and 2x and 3x at rho = 4.0, filling the kappa intervals toward the `1e-5` reference.
+
+```bash
+runscripts/submit_diagnostic_array.sh config/diagnostics/array_kappa_mu0_rho3_4_6_634e-6.jl \
+  --partition=test --account=phys030424
+
+runscripts/submit_diagnostic_array.sh config/diagnostics/array_kappa_mu0_rho3_4_9_287e-6.jl \
+  --partition=test --account=phys030424
+
+runscripts/submit_diagnostic_array.sh config/diagnostics/array_kappa_mu0_rho4_4_723e-6.jl \
+  --partition=test --account=phys030424
+
+runscripts/submit_diagnostic_array.sh config/diagnostics/array_kappa_mu0_rho4_7_085e-6.jl \
+  --partition=test --account=phys030424
+```
+
+Compare the transition counts and physical-mu brackets across all kappa values at each rho, including the existing `1e-5` reference. Do not combine the kappas into one config. Proceed to the Step 3 skip comparison only after the rho-dependent kappa choice is sufficiently stable.
 
 After this diagnostic, select a physically supported kappa prescription and apply it identically to the full-scan reference and skip-enabled runs. If `:delta_over_L` is selected, set that mode in every comparison config so kappa follows `2*Delta/N` across the Delta sweep; carry the same prescription into the full-window config. Then proceed to Step 3 and require the skip-enabled transitions to match the full-scan reference before using the optimization for production.
 

@@ -83,11 +83,28 @@ Values are `2*E_bulk_proxy/N`; per-point eigenvalue summaries are in [`samples.c
 
 **Decision:** This coarse grid supports the proposed rho- and Delta-dependent kappa prescription as a practical route. For now, use the mu=0 samples as the guide and treat the bound as a rho-Delta function, without adding a mu-resolved eigensolve to the next run. The script is [`kappa_bound_mu0_grid.jl`](../../local_machine/kappa_bound_mu0_grid.jl); it completed the 49 dense eigensolves in about four minutes using 10 BLAS threads.
 
+### Step 2.1 — kappa values guided by the mu=0 surface
+
+At Delta = 0.02, each rho endpoint was tested at its sampled `kappa_proxy` and at 1.5x that value. The comparison reference is the existing full-scan `kappa=1e-5` result at the same rho and physical-mu spacing.
+
+| rho | kappa proxy | Gaps / transitions | 1.5x proxy | Gaps / transitions | `1e-5` reference | Gaps / transitions |
+|---:|---:|---:|---:|---:|---:|---:|
+| 3.4 | `5.307e-6` | 49 / 97 | `7.961e-6` | 51 / 101 | `1e-5` | 47 / 93 |
+| 4.0 | `2.362e-6` | 52 / 103 | `3.542e-6` | 49 / 97 | `1e-5` | 32 / 63 |
+
+All four Step 2.1 runs had no fallbacks or exclusions, and all transition refinements converged. Wall times were about 24–26 seconds per task.
+
+**Finding — dropoff response:** At the sampled mu=0 kappa values, the count increases from rho = 3.4 to rho = 4.0 (49 to 52), so the prior high-rho count dropoff is no longer present in this comparison. At 1.5x the proxy, counts are also similar (51 and 49). This supports the hypothesis that a rho-dependent kappa is important, but does not yet prove these counts are the physically correct topology.
+
+**Finding — remaining kappa sensitivity:** The behavior is not monotone across both endpoints. At rho = 3.4, increasing kappa from the proxy to 1.5x increases the count by two gaps. At rho = 4.0, it decreases the count by three gaps. Of the transitions compared using closed physical-mu bracket overlap, 80 overlap between the two rho-3.4 runs, while 96 of the shorter rho-4.0 transition list overlap. Against the `1e-5` reference, only 55/93 and 82/93 brackets overlap at rho = 3.4; at rho = 4.0, 40/63 and 42/63 overlap. The rho-4.0 pair is locally much more consistent with each other than with the old reference.
+
+**Decision:** These results support continuing with a rho-dependent kappa guided by the mu=0 surface, while showing the boundary topology is still kappa-sensitive. Do not start the skip-efficiency comparison yet. The next test brackets the kappa response more finely around the current values and toward the `1e-5` reference.
+
 ## Current interpretation and next test
 
 The resolution test shows that part of the high-rho falloff was numerical under-sampling. Kappa also strongly affects the detected topology, but the invariant sweep alone cannot tell which kappa is physically correct. In particular, stable counts at rho = 4.0 coexist with measurable transition movement, while rho = 3.4 changes topology close to `2*Delta/N`.
 
-The next test should validate kappa against boundary-search outputs at Delta = 0.02 using values guided by the mu=0 surface. At rho = 3.4, test around `5.31e-6` and `8.0e-6` (the measured proxy and 1.5x); at rho = 4.0, test around `2.36e-6` and `3.54e-6`. Compare the transition structure with the existing `1e-5` reference, looking for a physically credible stable range rather than the largest count. This is a Step 2 continuation; do not begin the skip-efficiency comparison until the kappa prescription has been tested.
+The next test is a kappa-bracketing continuation at Delta = 0.02. At rho = 3.4, sample 1.25x and 1.75x the mu=0 proxy (`6.634e-6`, `9.287e-6`); at rho = 4.0, sample 2x and 3x (`4.723e-6`, `7.085e-6`). These points fill the gaps between the recent tests and the `1e-5` reference. Look for stability in both counts and transition positions, not the largest count. Only after a credible rho-dependent kappa range is established should the skip-efficiency comparison begin.
 
 Once kappa is selected from that physical check, use one consistent prescription in the full-scan and skip-enabled comparisons. Require matching transitions before accepting skip settings for efficiency. Only then proceed to the full rho-Delta window. A lower-Delta continuation and the proposed gradient-predictive overhaul remain later goals, dependent on a clean reference dataset.
 
@@ -95,4 +112,5 @@ Once kappa is selected from that physical check, use one consistent prescription
 
 - Step 1: [`runs/diag_step_1/`](runs/diag_step_1/)
 - Step 2: [`runs/diag_step_2/`](runs/diag_step_2/)
+- Step 2.1: [`runs/diag_step_2.1/`](runs/diag_step_2.1/)
 - Staged configs, submission commands, and resource guidance: [`RUN_PLAN.md`](RUN_PLAN.md)
