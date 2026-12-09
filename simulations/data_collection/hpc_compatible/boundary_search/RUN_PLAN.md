@@ -283,18 +283,24 @@ Use the Gate C mu settings throughout (`7.5e-6` physical-mu cap, `1e-7` transiti
 
 **Completed:** the production rho mesh from 3.4 to 4.0 at Delta = 0.001 returned 13/13 completed tasks. Counts range from 21 to 24 gaps and vary non-monotonically; see the Gate D table in [`FINDINGS.md`](FINDINGS.md). These single-slice jobs took about 3.5 minutes each. The test partition was a practical choice despite max-user-resource throttling: its queue was shorter, and all tasks were far below the one-hour limit.
 
-At fixed Delta, the expected invariant is that gap count remains constant or increases with rho. The 13-node mesh violated this in three intervals. The six-endpoint `3.75e-6` refinement removed two count decreases, but it also exposed transition-set changes at rho = 3.70 despite an unchanged count; see [`FINDINGS.md`](FINDINGS.md). So the mu grid and counts are not yet stable.
+At fixed Delta, the expected invariant is that gap count remains constant or increases with rho. The `1.875e-6` scans resolved the rho = 3.70 transition turnover and most counts, but rho = 3.60→3.65 still decreases from 24 to 23. Also compare rho = 3.75 (24 gaps at `1.875e-6`) with rho = 3.80 (23 at `3.75e-6`) only after measuring rho = 3.80 at the same finer cap; see [`FINDINGS.md`](FINDINGS.md).
 
-Next, repeat the same six rho values at `mu_baseline_spacing_max=1.875e-6` to check the remaining count decrease and transition turnover:
+The next work is two small arrays, four tasks total:
+
+1. Refine rho = 3.60, 3.65, and 3.70 at `9.375e-7`.
+2. Scan rho = 3.80 at `1.875e-6` to compare directly with the existing rho = 3.75 result.
 
 ```bash
-runscripts/submit_diagnostic_array.sh config/diagnostics/array_mu0_surface_gate_d_count_drop_mu_refine_1_875e-6.jl \
+runscripts/submit_diagnostic_array.sh config/diagnostics/array_mu0_surface_gate_d_remaining_drop_mu_refine_9_375e-7.jl \
+  --partition=test --account=phys030424 --time=01:00:00
+
+runscripts/submit_diagnostic_array.sh config/diagnostics/array_mu0_surface_gate_d_rho3_8_mu_refine_1_875e-6.jl \
   --partition=test --account=phys030424 --time=01:00:00
 ```
 
-The six one-slice tasks should remain well below the test partition's one-hour limit. Compare counts and transition sets against both prior resolutions. If counts or transitions still change, locally rescan the unmatched mu intervals before proceeding; do not accept a persistent decrease as physical under the stated monotonicity assumption.
+These are at most four simultaneous tasks, below the user's test-partition limit of five. The `9.375e-7` tasks are estimated at about 30 minutes each from the previous halving, within the one-hour limit; if actual runtimes approach the limit, use compute for subsequent refinements. Compare both counts and transition sets. If rho = 3.60→3.65 still decreases after stable finer scans, stop blanket mu halving and investigate other fixed-prescription numerical or spatial-sampling causes without tuning kappa.
 
-Only after that check stabilizes, run the 12 midpoint rho values (0.025 spacing) to map the rest of the profile:
+Only after these fixed-Delta anomalies are resolved, run the 12 midpoint rho values (0.025 spacing) to map the rest of the profile:
 
 ```bash
 runscripts/submit_diagnostic_array.sh config/diagnostics/array_mu0_surface_gate_d_rho_mesh_half_step.jl \

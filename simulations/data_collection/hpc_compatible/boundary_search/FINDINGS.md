@@ -341,9 +341,24 @@ The six endpoints of the three decreasing rho intervals were rescanned at half t
 
 Two of the three count decreases are removed: at the finer grid, 3.70→3.75 is 22→24 and 3.85→3.90 is 23→23. The 3.60→3.65 decrease remains, reduced from 24→22 to 24→23. This is direct evidence that the `7.5e-6` scan missed narrow features at intermediate rho.
 
-Equal counts do not guarantee the transition set is resolved. At rho = 3.70 the count stays 22, but two coarse transitions near `mu = 3.815951–3.815954` are absent in the finer scan, which instead finds a new transition pair near `mu = 0.00201914–0.00202383`. The finer-only pairs at rho = 3.65, 3.75, and 3.90 span approximately `6.09e-6`, `3.28e-6` to `5.16e-6`, and `4.69e-6`, respectively—comparable to or below the coarser baseline spacing. At rho = 3.6 and 3.85, the old transition sets match between resolutions; at 3.65, 3.75, and 3.90, all coarse transitions persist and the finer scans add pairs.
+Equal counts do not guarantee the transition set is resolved. At rho = 3.70 the `3.75e-6` count stays 22, but two coarse transitions near `mu = 3.815951–3.815954` are absent in that scan, which instead finds a new transition pair near `mu = 0.00201914–0.00202383`. The finer-only pairs at rho = 3.65, 3.75, and 3.90 span approximately `6.09e-6`, `3.28e-6` to `5.16e-6`, and `4.69e-6`, respectively—comparable to or below the coarser baseline spacing. At rho = 3.6 and 3.85, the old transition sets match between resolutions; at 3.65, 3.75, and 3.90, all coarse transitions persist and the finer scans add pairs.
 
-**Next:** repeat the same six rho values at `mu_baseline_spacing_max=1.875e-6`. This tests whether the remaining decrease and the transition-set turnover at rho = 3.70 stabilize. If either the count ordering or transition set still changes, do a local targeted scan around the unmatched intervals; do not accept a persistent decrease as physical under the current monotonicity assumption. Defer the full 0.025 rho midpoint mesh and the 11-/21-slice Delta comparison until this finer-mu check is resolved.
+#### Count-drop mu refinement at `1.875e-6` — complete
+
+The six-task array completed at the same exact Delta = 0.001 nodes and surface kappas. All 290 transition brackets converged, with maximum physical-mu width `4.69e-7`; there were no predictions, exclusions, or fallbacks. Task wall times were 878–925 seconds (mean 908 seconds), so a further halving is estimated at roughly 30 minutes per task.
+
+| rho | `7.5e-6`: gaps / transitions | `3.75e-6`: gaps / transitions | `1.875e-6`: gaps / transitions |
+| ---: | ---: | ---: | ---: |
+| 3.60 | 24 / 50 | 24 / 50 | 24 / 50 |
+| 3.65 | 22 / 46 | 23 / 48 | 23 / 48 |
+| 3.70 | 22 / 46 | 22 / 46 | 23 / 48 |
+| 3.75 | 21 / 44 | 24 / 50 | 24 / 50 |
+| 3.85 | 23 / 48 | 23 / 48 | 23 / 48 |
+| 3.90 | 22 / 46 | 23 / 48 | 23 / 48 |
+
+At rho = 3.70, the `1.875e-6` scan contains both narrow intervals that the coarser grids found separately: the pair near `mu = 0.00201914–0.00202383` and the pair near `mu = 3.81595089–3.81595417`. This raises its count to 23. The 3.65, 3.75, and 3.90 transition sets match exactly between the two finer grids; the 3.70 scan adds the high-mu pair relative to `3.75e-6`. Thus the original 7.5e-6 mesh missed several features, while the two finest scans agree at most sampled rho values.
+
+Two monotonicity checks remain. First, rho = 3.60→3.65 is still 24→23 even though both counts and transition sets are stable between `3.75e-6` and `1.875e-6`. Second, rho = 3.75 has 24 gaps at `1.875e-6`, while rho = 3.80 has 23 at `3.75e-6`; these are not yet a same-resolution comparison. The next batch should scan rho = 3.80 at `1.875e-6` and refine rho = 3.60, 3.65, and 3.70 at `9.375e-7`. If the 3.60→3.65 decrease persists with stable transition sets, mu resolution becomes less likely as the cause; investigate other fixed-prescription numerical or spatial-sampling effects without changing kappa.
 
 ### Gate E — tune other algorithm settings
 
@@ -364,4 +379,5 @@ Only after the full-scan count is stable, compare spatial-position conventions a
 - Steps 2.8–2.9: [`runs/diag_step_2.8_2.9/`](runs/diag_step_2.8_2.9/)
 - Gate D low-Delta rho mesh: [`runs/diag_gate_d/gate_d_rho_mesh_low_delta_array_26-12-09-16-44-33_20749168/`](runs/diag_gate_d/gate_d_rho_mesh_low_delta_array_26-12-09-16-44-33_20749168/)
 - Gate D count-drop mu refinement: [`runs/diag_gate_d/gate_d_count_drop_mu_refine_array_26-12-09-17-11-25_20750169/`](runs/diag_gate_d/gate_d_count_drop_mu_refine_array_26-12-09-17-11-25_20750169/)
+- Gate D `1.875e-6` mu refinement: [`runs/diag_gate_d/gate_d_count_drop_mu_refine_1_875e-6_array_26-12-09-17-32-34_20751142/`](runs/diag_gate_d/gate_d_count_drop_mu_refine_1_875e-6_array_26-12-09-17-32-34_20751142/)
 - Staged configs, submission commands, and resource guidance: [`RUN_PLAN.md`](RUN_PLAN.md)
