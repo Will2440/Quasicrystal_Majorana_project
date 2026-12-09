@@ -283,24 +283,18 @@ Use the Gate C mu settings throughout (`7.5e-6` physical-mu cap, `1e-7` transiti
 
 **Completed:** the production rho mesh from 3.4 to 4.0 at Delta = 0.001 returned 13/13 completed tasks. Counts range from 21 to 24 gaps and vary non-monotonically; see the Gate D table in [`FINDINGS.md`](FINDINGS.md). These single-slice jobs took about 3.5 minutes each. The test partition was a practical choice despite max-user-resource throttling: its queue was shorter, and all tasks were far below the one-hour limit.
 
-At fixed Delta, the expected invariant is that gap count remains constant or increases with rho. The new data resolves the rho = 3.75→3.80 comparison at `1.875e-6` (24→24), and the rho = 3.60, 3.65, and 3.70 transition sets are stable between `1.875e-6` and `9.375e-7`. Two checks still block the full sweep: rho = 3.60→3.65 remains 24→23, and rho = 3.80 has a newly detected island only one baseline step wide. See [`FINDINGS.md`](FINDINGS.md).
+At fixed Delta, the rho = 3.80 island is verified at both `1.875e-6` and `9.375e-7`; its 24-gap transition set is unchanged to floating-point precision. The remaining issue is spatial: center-only scans give 24→23 gaps from rho = 3.60→3.65, while the three-position majority scans give 6→6. Since `x0_count` changes the measured observable, neither result can silently replace the other as the full-sweep reference. See [`FINDINGS.md`](FINDINGS.md).
 
-Run these two diagnostic arrays next (three tasks total):
-
-1. Refine rho = 3.80 to `9.375e-7` to test whether its narrow island persists and the count remains 24.
-2. At rho = 3.60 and 3.65, use three spatial positions (`x0_count=3`) with the `1.875e-6` mu cap to test whether the center-only classification is responsible for the remaining count decrease.
+Before any full sweep, refine the three-position majority scans at rho = 3.60 and 3.65 to `9.375e-7`. This checks whether their 6/14 counts are stable under mu refinement. The two tasks took 28.5–29.3 minutes at `1.875e-6`; halving the cap may bring them close to the test partition's one-hour limit, so use compute with margin:
 
 ```bash
-runscripts/submit_diagnostic_array.sh config/diagnostics/array_mu0_surface_gate_d_rho3_8_mu_refine_9_375e-7.jl \
-  --partition=test --account=phys030424 --time=01:00:00
-
-runscripts/submit_diagnostic_array.sh config/diagnostics/array_mu0_surface_gate_d_spatial_count_check.jl \
-  --partition=test --account=phys030424 --time=01:00:00
+runscripts/submit_diagnostic_array.sh config/diagnostics/array_mu0_surface_gate_d_spatial_count_check_9_375e-7.jl \
+  --partition=compute --account=phys030424 --time=02:00:00
 ```
 
-There are at most three simultaneous tasks, below the test-partition limit of five. The rho = 3.80 task is expected to take about 40 minutes based on the completed `9.375e-7` tasks. The three-position tasks are estimated near 45–50 minutes each based on the 15-minute single-position scans; monitor them against the one-hour limit and move the spatial check to compute if needed. Keep the surface-kappa policy unchanged. Do not treat multi-position results as a production-setting change; use them to diagnose spatial sensitivity.
+After that check, select the spatial convention for the reference dataset. If center-only remains the production choice, the 3.60→3.65 decrease still needs a physical/numerical explanation under the prescribed kappa policy. If the majority convention is selected, first confirm its convergence and check that convention at additional rho nodes. In either case, keep kappa fixed to the mu=0 surface prescription and do not choose a convention solely because it restores monotonicity.
 
-Only after the rho = 3.80 island is verified and the rho = 3.60→3.65 anomaly is understood, run the 12 midpoint rho values (0.025 spacing) to map the rest of the profile:
+Only after the spatial reference and fixed-Delta counts are verified, run the 12 midpoint rho values (0.025 spacing) to map the rest of the profile:
 
 ```bash
 runscripts/submit_diagnostic_array.sh config/diagnostics/array_mu0_surface_gate_d_rho_mesh_half_step.jl \

@@ -358,7 +358,7 @@ The six-task array completed at the same exact Delta = 0.001 nodes and surface k
 
 At rho = 3.70, the `1.875e-6` scan contains both narrow intervals that the coarser grids found separately: the pair near `mu = 0.00201914–0.00202383` and the pair near `mu = 3.81595089–3.81595417`. This raises its count to 23. The 3.65, 3.75, and 3.90 transition sets match exactly between the two finer grids; the 3.70 scan adds the high-mu pair relative to `3.75e-6`. Thus the original 7.5e-6 mesh missed several features, while the two finest scans agree at most sampled rho values.
 
-#### Follow-up refinements — complete, except rho = 3.8 at `9.375e-7`
+#### Follow-up refinements — complete
 
 The three remaining-decrease rho values were halved once more, and rho = 3.8 was measured at the same `1.875e-6` cap as rho = 3.75:
 
@@ -371,11 +371,20 @@ The three remaining-decrease rho values were halved once more, and rho = 3.8 was
 
 At rho = 3.60, 3.65, and 3.70, the sorted transition centers match between the two caps to within `4.14e-7`; all brackets converged, with maximum physical-mu width `4.69e-7`. The 9.375e-7 tasks took 38.2–40.6 minutes each, within the test partition's one-hour task limit. The rho = 3.80 task at 1.875e-6 took 15.9 minutes and returned 24 gaps / 50 transitions. This makes the same-cap rho = 3.75→3.80 count comparison non-decreasing: 24→24.
 
-However, the rho = 3.80 scan found a new topological island near `mu = 0.00184195–0.00184383`, about `1.875e-6` wide—approximately one baseline-spacing cap. It raises the count from 23 at `7.5e-6` to 24 at `1.875e-6`; because its width is at the sampling scale, it is not yet a verified feature and needs a `9.375e-7` check.
+The rho = 3.80 refinement at `9.375e-7` returned the same 24 gaps / 50 transitions as at `1.875e-6`. All 50 transition centers match to within `8.9e-16`, with maximum bracket width `4.69e-7`; the low-mu topological island near `mu = 0.00184195–0.00184383` persists. This verifies the extra island across the two finest baseline caps tested.
 
-The rho = 3.60→3.65 decrease remains 24→23 at both `1.875e-6` and `9.375e-7`, while their transition sets are stable to within the refinement-bracket scale. Further blanket mu halving at those two rho values is therefore not the next useful test. The next diagnostic compares three spatial positions at rho = 3.60 and 3.65, keeping the surface-kappa policy and `1.875e-6` cap, to check whether the center-only `x0_count=1` classification drives the remaining decrease. This is diagnostic only; it does not change the reference setting.
+#### Spatial-count check at rho = 3.60 and 3.65 — complete
 
-Until the rho = 3.80 island is confirmed and the 3.60→3.65 decrease is explained or explicitly resolved, defer the full rho-Delta sweep, the 0.025 rho midpoint mesh, and the Delta-mesh comparison. Do not tune kappa to force monotonic counts.
+The three-position scan used `x0 = [187.5, 250, 312.5]`, `topological_fraction=0.5`, the same surface-kappa policy, and the `1.875e-6` mu cap. Both tasks completed with all transition brackets converged, maximum width `4.69e-7`, no predictions, exclusions, or fallbacks, and wall times of 28.5 and 29.3 minutes.
+
+| rho | Center only (`x0_count=1`) | Three-position majority (`x0_count=3`) |
+| ---: | ---: | ---: |
+| 3.60 | 24 / 50 | 6 / 14 |
+| 3.65 | 23 / 48 | 6 / 14 |
+
+The spatial-majority convention removes the 3.60→3.65 count decrease, but it also removes most of the center-only topological intervals. Among the baseline and refinement samples, the three-position scan labeled only 119 points topological at rho = 3.60 and 110 at rho = 3.65 (both had `topo_fraction=2/3`); the center-only scans labeled 360 and 329 points topological, respectively. No three-position sample had `topo_fraction=1`. This is strong spatial sensitivity, not a resolution-only correction.
+
+These are different spatial observables: `x0_count=3` applies a majority vote across positions, so its counts must not be substituted for the established center-only reference without an explicit decision. The center-only 24→23 decrease remains unresolved under the current invariant, while the multi-position result needs its own finer-mu convergence check. Keep the full rho-Delta sweep, midpoint rho mesh, and Delta-mesh comparison deferred until the reference spatial convention is selected and verified; do not tune kappa to force monotonic counts.
 
 ### Gate E — tune other algorithm settings
 
@@ -399,4 +408,6 @@ Only after the full-scan count is stable, compare spatial-position conventions a
 - Gate D `1.875e-6` mu refinement: [`runs/diag_gate_d/gate_d_count_drop_mu_refine_1_875e-6_array_26-12-09-17-32-34_20751142/`](runs/diag_gate_d/gate_d_count_drop_mu_refine_1_875e-6_array_26-12-09-17-32-34_20751142/)
 - Gate D `9.375e-7` remaining-drop refinement: [`runs/diag_gate_d/gate_d_remaining_drop_mu_refine_9_375e-7_array_26-12-09-18-09-43_20753258/`](runs/diag_gate_d/gate_d_remaining_drop_mu_refine_9_375e-7_array_26-12-09-18-09-43_20753258/)
 - Gate D rho = 3.8 `1.875e-6` refinement: [`runs/diag_gate_d/gate_d_rho3_8_mu_refine_1_875e-6_array_26-12-09-18-09-45_20753261/`](runs/diag_gate_d/gate_d_rho3_8_mu_refine_1_875e-6_array_26-12-09-18-09-45_20753261/)
+- Gate D rho = 3.8 `9.375e-7` refinement: [`runs/diag_gate_d/gate_d_rho3_8_mu_refine_9_375e-7_array_26-12-09-19-01-05_20755145/`](runs/diag_gate_d/gate_d_rho3_8_mu_refine_9_375e-7_array_26-12-09-19-01-05_20755145/)
+- Gate D three-position count check: [`runs/diag_gate_d/gate_d_spatial_count_check_array_26-12-09-19-01-02_20755146/`](runs/diag_gate_d/gate_d_spatial_count_check_array_26-12-09-19-01-02_20755146/)
 - Staged configs, submission commands, and resource guidance: [`RUN_PLAN.md`](RUN_PLAN.md)
