@@ -166,11 +166,21 @@ Only two sampled phase labels differ from center-only: at mu ≈ 0.50915 the fiv
 
 **Decision:** Run two independent diagnostics in parallel: refine the high-mu island at the midpoint kappa, and test the other end of the candidate kappa plateau (`3.542e-6`) with five positions over the full mu range. If both support the same multi-position topology, proceed with that spatial convention to a full-scan/skip comparison; if not, continue targeted calibration before Step 3.
 
+### Step 2.8–2.9 results — midpoint refinement and plateau endpoint
+
+The five-position local refinement at kappa = `2.952e-6` found two majority-topological intervals: 14 samples between mu = 6.032689–6.032887 and 7 samples between mu = 6.034363–6.034454. Both are supported by exactly 3/5 x0 positions at every sample; the second interval is about `1.07e-4` wide. The same two intervals at kappa = `2.362e-6` were 16 and 9 samples, respectively, and the second was about `1.37e-4` wide. Thus the narrow feature persists at the midpoint but shrinks slightly with increasing kappa, and remains a majority-only spatial result.
+
+The full-window five-position run at kappa = `3.542e-6` gives 50 gaps / 99 transitions, matching the `2.952e-6` five-position result. All 99 transition brackets overlap one-to-one across the two kappas. Against the center-only `3.542e-6` result (49 / 97), 97/97 center brackets match and the five-position majority adds the same narrow high-mu interval; only four sampled phase labels differ. Mixed x0 classifications occur at 236/57,084 points (0.41%). The run had no predictions, exclusions or fallbacks and took 43.4 seconds.
+
+**Finding:** The five-position majority topology is stable across the candidate kappa plateau `2.952e-6`–`3.542e-6`, with 50 gaps / 99 transitions at both endpoints. The high-mu island also persists at both kappa values, but local refinement shows it has only 3/5 spatial support across its width. This is repeatable under the tested majority rule, not unanimous topology.
+
+**Decision:** Before skip tuning, check the spatial/kappa profile at intermediate rho values. At Delta = 0.02, use 1.25x the mu=0 proxy at rho = 3.4, 3.6 and 3.8 (the rho = 4.0 result is already available). Pair center-only and five-position scans at rho = 3.6 and 3.8, and compare rho = 3.4 against its existing center-only run. These five independent scans can run in parallel. Keep the lower-Delta continuation secondary until the rho profile is understood.
+
 ## Current interpretation and next test
 
 The resolution test shows that part of the high-rho falloff was numerical under-sampling. Kappa also strongly affects the detected topology, but the invariant sweep alone cannot tell which kappa is physically correct. In particular, stable counts at rho = 4.0 coexist with measurable transition movement, while rho = 3.4 changes topology close to `2*Delta/N`.
 
-The next batch is two independent rho = 4.0 runs: a fine local five-position scan around mu = 6.03446 at kappa = `2.952e-6`, and a full-window five-position scan at kappa = `3.542e-6`. Submit them together to use the queue efficiently. Compare the local island’s width and vote fraction, then compare full-window majority transitions across the candidate kappa plateau. Keep skip-efficiency comparisons gated until the spatially aggregated reference is understood. Do not select kappa by maximizing gap count.
+The next batch is five independent Delta = 0.02 scans to map spatial behavior at rho = 3.4–3.8, all using 1.25x the sampled mu=0 kappa proxy. Run the existing center-only rho = 3.4 config at `6.634e-6` as its reference, plus paired center/five-position configs at rho = 3.6 and 3.8. The rho = 4.0 five-position data at the same proxy factor are already available. Submit the five tasks in parallel if queue capacity permits. Use these results to establish whether the rho = 4.0 spatial behavior is localized or systematic before skip-efficiency comparisons. Do not select kappa by maximizing gap count.
 
 Once kappa is selected from that physical check, use one consistent prescription in the full-scan and skip-enabled comparisons. Require matching transitions before accepting skip settings for efficiency. Only then proceed to the full rho-Delta window. A lower-Delta continuation and the proposed gradient-predictive overhaul remain later goals, dependent on a clean reference dataset.
 
@@ -184,4 +194,5 @@ Once kappa is selected from that physical check, use one consistent prescription
 - Step 2.5: [`runs/diag_step_2.5/`](runs/diag_step_2.5/)
 - Step 2.6: [`runs/diag_step_2.6/`](runs/diag_step_2.6/)
 - Step 2.7: [`runs/diag_step_2.7/`](runs/diag_step_2.7/)
+- Steps 2.8–2.9: [`runs/diag_step_2.8_2.9/`](runs/diag_step_2.8_2.9/)
 - Staged configs, submission commands, and resource guidance: [`RUN_PLAN.md`](RUN_PLAN.md)

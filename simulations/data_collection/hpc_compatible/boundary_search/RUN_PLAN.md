@@ -183,19 +183,34 @@ The five-position local scan has the same majority labels and all four transitio
 
 At rho = 4.0 and kappa = `2.952e-6`, the five-position scan gives 50 gaps / 99 transitions, versus 49 / 97 center-only. All 97 center-only transition brackets overlap one-to-one; the extra pair creates a narrow majority-topological interval near mu = 6.03446. Only two point labels differ from center-only, and 185/57,084 points have mixed x0 classifications. The task used the full 57,084-point baseline with no fallbacks or exclusions and took 41.4 seconds. This is broadly consistent with center-only, but the high-mu feature appears at both proxy and midpoint kappa.
 
-### Step 2.8–2.9 — run two focused diagnostics in parallel
+### Step 2.8–2.9 results — five-position midpoint and upper plateau
 
-The midpoint-kappa width of the narrow high-mu feature is unresolved; refine it with five positions and `2e-5` maximum mu spacing. In parallel, run the other candidate-plateau endpoint (`3.542e-6`) over the full mu range with five positions. Together these establish whether the local island persists at the midpoint and whether the full-window majority topology is stable across the proposed kappa interval.
+The fine local scan at kappa = `2.952e-6` resolves the second majority-topological interval over 7 samples (mu = 6.034363–6.034454; about `1.07e-4` wide), with 3/5 x0 positions supporting it throughout. The nearby interval spans 14 samples at 3/5. The full-window scan at kappa = `3.542e-6` also gives 50 gaps / 99 transitions, with all 99 brackets matching the midpoint five-position run. Relative to the center-only result at this kappa, 97/97 brackets match and the multi-position result adds the narrow high-mu island. There are 236 mixed-position samples, no fallbacks or exclusions, and the task took 43.4 seconds.
+
+The five-position majority topology is stable across the candidate kappa interval `2.952e-6`–`3.542e-6`, although the high-mu island is majority-only rather than unanimous.
+
+### Step 2.10 — map spatial behavior through intermediate rho values
+
+At Delta = 0.02, sample the rho-dependent proxy at 1.25x using the existing mu=0 gap grid. The rho = 3.4 center-only result already exists at `6.634e-6`; add its five-position counterpart. At rho = 3.6 and 3.8, pair a center-only run with a five-position run using identical kappa so both spatial vote fractions and boundary shifts can be measured. The rho = 4.0 five-position result at `2.952e-6` is already available.
 
 ```bash
-runscripts/submit_diagnostic_array.sh config/diagnostics/array_spatial_refine_gap_rho4_5_positions_kappa_midpoint.jl \
+runscripts/submit_diagnostic_array.sh config/diagnostics/array_spatial_x0_rho3_4_5_positions_kappa_6_634e-6.jl \
   --partition=test --account=phys030424
 
-runscripts/submit_diagnostic_array.sh config/diagnostics/array_spatial_x0_rho4_5_positions_kappa_3_542e-6.jl \
+runscripts/submit_diagnostic_array.sh config/diagnostics/array_spatial_center_rho3_6_kappa_5_019e-6.jl \
+  --partition=test --account=phys030424
+
+runscripts/submit_diagnostic_array.sh config/diagnostics/array_spatial_x0_rho3_6_5_positions_kappa_5_019e-6.jl \
+  --partition=test --account=phys030424
+
+runscripts/submit_diagnostic_array.sh config/diagnostics/array_spatial_center_rho3_8_kappa_3_832e-6.jl \
+  --partition=test --account=phys030424
+
+runscripts/submit_diagnostic_array.sh config/diagnostics/array_spatial_x0_rho3_8_5_positions_kappa_3_832e-6.jl \
   --partition=test --account=phys030424
 ```
 
-Submit both one-task commands together if convenient. Compare vote fractions and the high-mu feature width in the local scan, then compare full-window transition brackets and gap counts at `2.952e-6` and `3.542e-6`. If both support the same majority topology, proceed to a full-scan/skip comparison using the five-position convention. If not, continue targeted spatial/kappa checks and retain Step 3 as gated.
+These are five independent one-task arrays and may be submitted in parallel if queue capacity allows. Compare center and five-position counts, transition brackets and `topo_fraction` at each rho. Use the results to decide whether the rho = 4.0 spatial effect generalizes and whether to proceed with a five-position full-scan/skip comparison. Keep lower-Delta runs secondary until this rho profile is assessed.
 
 ## 3. Measure whether trivial-interior skipping helps
 
