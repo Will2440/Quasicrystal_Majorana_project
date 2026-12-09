@@ -7,9 +7,9 @@ include(joinpath(BOUNDARY_DIR, "master.jl"))
 
 const RHO_VALUES = [1.0, 2.0, 3.0, 4.0]
 const DELTA_VALUES = [1.0, 0.12008371910009545, 0.010166974469077696, 0.001]
-const EPSILON_VALUES = 10.0 .^ collect(-10:1:-1)
+const EPSILON_VALUES = 10.0 .^ collect(-30:1:-10)
 const MU_VALUES = vcat(0.0, EPSILON_VALUES)
-const KAPPA_FACTORS = [100.0, 10.0, 1.0, 0.1, 0.01, 0.001]
+const KAPPA_FACTORS = 10.0 .^ collect(2.0:-0.5:-3.0)
 
 function exact_surface_node(axis, value, label)
     any(node -> isapprox(node, value; rtol=0.0, atol=1e-14), axis) ||
@@ -40,7 +40,7 @@ function evaluate_probe(cfg, context, rho, delta, mu, kappa_factor)
     result = BoundarySearch.DynamicPhysics.evaluate_specloc_point(
         Int(cfg[:N]), [t1, t2], mu, delta, context.sequence, context.x0s, [kappa];
         calc_invariant=true,
-        calc_lowest_evals=false,
+        calc_lowest_evals=true,
         n_lowest_evals=Int(cfg[:n_lowest_evals]),
         kk_tol=cfg[:kk_tol],
         kk_maxiter=Int(cfg[:kk_maxiter]),
@@ -65,6 +65,10 @@ function evaluate_probe(cfg, context, rho, delta, mu, kappa_factor)
         invariant_mean=result.invariant_mean,
         invariant_min=result.invariant_min,
         invariant_max=result.invariant_max,
+        localiser_gap_min=result.gap_min,
+        localiser_gap_mean=result.gap_mean,
+        localiser_gap_max=result.gap_max,
+        lowest_localiser_eigenvalues=result.lowest_eigenvalues,
         n_samples=result.n_samples,
     )
 end
@@ -91,8 +95,11 @@ function write_metadata(path, cfg, context)
         println(io, "rho_values: ", RHO_VALUES)
         println(io, "Delta_values: ", DELTA_VALUES)
         println(io, "mu_values: ", MU_VALUES)
-        println(io, "epsilon_orders_of_magnitude: ", collect(-10:1:-1))
+        println(io, "epsilon_orders_of_magnitude: ", collect(-30:1:-10))
         println(io, "kappa_factors_relative_to_mu0_surface: ", KAPPA_FACTORS)
+        println(io, "calc_lowest_evals: true")
+        println(io, "n_lowest_evals: ", cfg[:n_lowest_evals])
+        println(io, "Saved eigenvalues are the lowest localizer eigenvalues nearest zero.")
         println(io, "topological_threshold: ", cfg[:topological_threshold])
         println(io, "topological_fraction: ", cfg[:topological_fraction])
         println(io, "kappa_surface_path: ", cfg[:kappa_surface_path])
@@ -148,6 +155,14 @@ function write_threshold_summaries(root, rows)
                 if row.mu == minimum_epsilon && row.phase_label == 1
             ])), ";")
         end
+        best_epsilon_kappas = if ismissing(minimum_epsilon)
+            ""
+        else
+            join(sort(unique([
+                row.kappa for row in point_rows
+                if row.mu == minimum_epsilon && row.phase_label == 1
+            ])), ";")
+        end
         exact_zero_factors = join(sort([
             row.kappa_factor for row in zero_rows if row.phase_label == 1
         ]; rev=true), ";")
@@ -158,6 +173,7 @@ function write_threshold_summaries(root, rows)
             minimum_success_epsilon_any_kappa=minimum_epsilon,
             minimum_success_order10_any_kappa=minimum_order,
             kappa_factors_successful_at_minimum_epsilon=best_epsilon_factors,
+            kappa_values_successful_at_minimum_epsilon=best_epsilon_kappas,
             minimum_success_epsilon_at_surface_kappa=surface_epsilon,
             minimum_success_order10_at_surface_kappa=surface_order,
         ))
@@ -199,9 +215,11 @@ function main(args=ARGS)
         append = isfile(results_path)
         CSV.write(results_path, DataFrame(checkpoint_rows);
             append=append, writeheader=!append)
-        positive_factors = [row.kappa_factor for row in checkpoint_rows if row.phase_label == 1]
+        positive_rows = filter(row -> row.phase_label == 1, checkpoint_rows)
+        positive_factors = [row.kappa_factor for row in positive_rows]
+        positive_kappas = [row.kappa for row in positive_rows]
         println("Condition $condition_index/$condition_count: rho=$rho Delta=$delta mu=$mu ",
-            "topological kappa factors=$positive_factors")
+            "topological kappa factors=$positive_factors kappa values=$positive_kappas")
         flush(stdout)
     end
 

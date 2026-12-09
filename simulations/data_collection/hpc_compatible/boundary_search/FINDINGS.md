@@ -409,7 +409,7 @@ Positive phase factors (relative to the surface kappa; factor order is `[100,10,
 
 These results are the same at exact zero and epsilon. At the target `Delta=0.001`, the center site is trivial for rho = 2, 3, and 4 across the entire tested `0.001–100` kappa-factor range; rho = 1 is topological only at the two largest factors. Therefore the surface kappa alone is not the explanation within this sampled range, and the epsilon criterion fails specifically in the higher-rho, low-Delta region. At `Delta=0.01016697447`, rho = 3 and 4 are positive only at factor 1, so that isolated sample does not establish a kappa interval.
 
-This rules out neither a spatial dependence nor a successful kappa range outside the tested factors. Before changing sites, rerun the center-site probe with `epsilon=10.^collect(-10:1:-1)` to test whether a larger positive mu restores the expected phase. Retain the same rho, Delta, and kappa-factor grid, and record the smallest successful epsilon both per kappa and per rho-Delta node. If the low-Delta/high-rho cases still fail, then test individual sites rather than a majority-voted aggregate.
+This rules out neither a spatial dependence nor a successful kappa range outside the tested factors. The next center-site probe extends epsilon downward to `10.^collect(-30:1:-10)`, saves the four localizer eigenvalues nearest zero, and densifies the same surface-relative kappa-factor range from 100 to `1e-3` at half-decade spacing. If the low-Delta/high-rho cases still fail, the saved eigenvalues will help distinguish a stable trivial signature from near-zero numerical sensitivity before testing individual sites.
 
 ### Gate E — tune other algorithm settings
 

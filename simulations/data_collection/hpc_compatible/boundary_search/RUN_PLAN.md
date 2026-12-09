@@ -285,17 +285,17 @@ Use the Gate C mu settings throughout (`7.5e-6` physical-mu cap, `1e-7` transiti
 
 At fixed Delta, the rho = 3.80 island is verified at both `1.875e-6` and `9.375e-7`; its 24-gap transition set is unchanged to floating-point precision. The remaining issue is spatial: center-only scans give 24→23 gaps from rho = 3.60→3.65, while the three-position majority scans give 6→6. Since `x0_count` changes the measured observable, neither result can silently replace the other as the full-sweep reference. See [`FINDINGS.md`](FINDINGS.md).
 
-**Next: expanded center-site epsilon/kappa probe.** The previous 192-point run found identical results at `mu=0` and `mu=1e-10`; at `Delta=0.001`, rho = 2, 3, and 4 were trivial for all six kappa factors. This rerun keeps the same single center site (`x0=250`) and rho-Delta-kappa grid, while testing `epsilon=10.^collect(-10:1:-1)` plus exact `mu=0`. It consists of 1,056 evaluations. The runner writes detailed results and two summaries: minimum successful epsilon per rho-Delta-kappa combination, and per rho-Delta node (including both any-kappa and surface-kappa minima).
+**Next: low-epsilon/localizer-spectrum probe.** Keep the same single center site (`x0=250`) and rho-Delta grid. Test exact `mu=0` plus `epsilon=10.^collect(-30:1:-10)`; sample 11 surface-relative kappa factors at half-decade intervals from 100 down to `1e-3`. Compute the four localizer eigenvalues nearest zero for every sample and save them alongside the invariant, localizer gap estimate, actual kappa, and phase label. This is 3,872 evaluations. The two threshold summaries continue to report the minimum successful epsilon per rho-Delta-kappa and per rho-Delta node, including the actual kappa values that succeeded.
 
 Run from `boundary_search/`; the Slurm log files are `logs/mu0_kappa_eps_<jobid>.out` and `.err`, and the data tables are saved in a timestamped directory under `runs/diag_mu0_kappa_epsilon_probe/`.
 
 ```bash
 mkdir -p logs
-sbatch --partition=test --account=phys030424 --time=01:00:00 \
+sbatch --partition=compute --account=phys030424 --time=02:00:00 \
   runscripts/mu0_kappa_epsilon_probe.sbatch
 ```
 
-If low-Delta/high-rho cases still fail at every epsilon, the next diagnostic is to test individual sites (not a majority-voted aggregate), retaining rho = 1 as a positive control. Keep the spatial refinement, rho mesh, Delta mesh, and full boundary sweep deferred until the pointwise behavior and exact-zero handling are understood.
+If low-Delta/high-rho cases still fail at every epsilon, inspect whether the localizer spectrum approaches zero and whether that tracks the signature. Only then expand to individual sites (not a majority-voted aggregate). Keep the spatial refinement, rho mesh, Delta mesh, and full boundary sweep deferred until the pointwise behavior and exact-zero handling are understood.
 
 Once this pointwise issue is resolved, resume by refining the three-position majority scans at rho = 3.60 and 3.65 to `9.375e-7`; their prior `1.875e-6` jobs took 28.5–29.3 minutes, so use compute with margin:
 
