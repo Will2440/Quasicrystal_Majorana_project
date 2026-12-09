@@ -148,13 +148,21 @@ The local scan covered mu = 6.03243–6.03700 at rho = 4.0, kappa = `2.362e-6`, 
 
 The second majority-topological island persists over nine fine-grid samples from mu = 6.034348 to 6.034470; its transition centers are approximately 6.034340 and 6.034477, a width of about `1.37e-4`. The first nearby island also appears, over 16 samples from 6.032673 to 6.032902. Both islands have `topo_fraction = 2/3` throughout: two sampled x0 positions classify them as topological and one as trivial. Thus the feature is not merely a one-bin mu-grid artifact, but neither is it unanimous across the tested central positions. It is a narrow, spatially nonuniform region.
 
-**Decision:** Increase the spatial sample to five positions over the same central quarter and repeat this local scan. This checks whether the two-of-three result is stable when two additional positions are included. Keep the one-point interpretation provisional for production, and keep skip-efficiency testing gated until the spatial consensus and kappa choice are settled.
+**Decision:** Increase the spatial sample to five positions over the same central quarter and repeat this local scan. This checks whether the two-of-three result is stable when two additional positions are included. Keep skip-efficiency testing gated until the spatial consensus and kappa choice are settled.
+
+### Step 2.6 results — five-position vote stability
+
+The five-position local scan also evaluated 301 baseline points, with no predictions, exclusions or fallbacks, and took 11.7 seconds. Its majority labels and all four transition brackets are identical to the three-position scan.
+
+The first narrow island remains majority-topological at 3/5 positions for all 16 samples. The second remains majority-topological at 3/5 for three samples and 4/5 for six samples. No point in either island is unanimous across all five x0 positions. Thus the majority-vote result is stable to adding two interior positions, but the features are still spatially mixed rather than shared by the whole sampled central range.
+
+**Decision:** Check whether this x0-vote behavior persists at the candidate kappa plateau by running a full-window five-position scan at rho = 4.0 and kappa = `2.952e-6`. This will determine whether the center-only plateau survives spatial aggregation across the entire mu window. Do not start skip-efficiency comparisons until that reference is assessed.
 
 ## Current interpretation and next test
 
 The resolution test shows that part of the high-rho falloff was numerical under-sampling. Kappa also strongly affects the detected topology, but the invariant sweep alone cannot tell which kappa is physically correct. In particular, stable counts at rho = 4.0 coexist with measurable transition movement, while rho = 3.4 changes topology close to `2*Delta/N`.
 
-The next test is the five-position version of the local rho = 4.0 scan at kappa = `2.362e-6`, using the same `2e-5` physical-mu spacing. Inspect the vote fraction across both narrow islands. If the majority result changes when two positions are added, retain position-resolved checks for any production setup; if it is stable, test the candidate `2.952e-6` kappa plateau with multiple x0 positions. Keep skip-efficiency comparisons gated until spatial sensitivity is understood. Do not select kappa by maximizing gap count.
+The next test is a full-window rho = 4.0 scan at kappa = `2.952e-6`, using five x0 positions over the central quarter and the established `1.2e-4` mu spacing. Compare majority-vote transitions and pointwise `topo_fraction` with the center-only result. Keep skip-efficiency comparisons gated until the spatially aggregated reference is understood. Do not select kappa by maximizing gap count.
 
 Once kappa is selected from that physical check, use one consistent prescription in the full-scan and skip-enabled comparisons. Require matching transitions before accepting skip settings for efficiency. Only then proceed to the full rho-Delta window. A lower-Delta continuation and the proposed gradient-predictive overhaul remain later goals, dependent on a clean reference dataset.
 
@@ -166,4 +174,5 @@ Once kappa is selected from that physical check, use one consistent prescription
 - Step 2.2: [`runs/diag_step_2.2/`](runs/diag_step_2.2/)
 - Steps 2.3–2.4: [`runs/diag_step_2.3_2.4/`](runs/diag_step_2.3_2.4/)
 - Step 2.5: [`runs/diag_step_2.5/`](runs/diag_step_2.5/)
+- Step 2.6: [`runs/diag_step_2.6/`](runs/diag_step_2.6/)
 - Staged configs, submission commands, and resource guidance: [`RUN_PLAN.md`](RUN_PLAN.md)

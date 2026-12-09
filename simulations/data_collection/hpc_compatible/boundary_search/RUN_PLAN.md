@@ -175,16 +175,20 @@ Step 2.4 result: the rho = 4.0 center-only midpoint at `2.952e-6` gives 49 gaps 
 
 The three-position local scan covered mu = 6.03243–6.03700 with 301 baseline points, `2e-5` maximum mu spacing, no exclusions/fallbacks and a wall time of 11.4 seconds. It resolves two majority-topological intervals: mu = 6.032673–6.032902 (16 samples) and 6.034348–6.034470 (9 samples). Both have `topo_fraction = 2/3` throughout, so one of the three x0 positions disagrees. The second interval has width about `1.37e-4`; it is not just a single-grid-point artifact, but it is narrow and spatially nonuniform. See [FINDINGS.md](FINDINGS.md).
 
-### Step 2.6 — check spatial-vote stability with five x0 positions
+### Step 2.6 results — five-position vote stability
 
-Repeat the same local scan with five positions across the central quarter (N = 500, x0 = 187.5, 218.75, 250, 281.25, 312.5). This adds two interior positions while keeping rho, Delta, kappa, mu range and physical-mu spacing fixed.
+The five-position local scan has the same majority labels and all four transition brackets as the three-position scan. In the first island, the majority is 3/5 throughout all 16 samples. In the second, it is 3/5 for three samples and 4/5 for six; neither island is unanimous across positions. The task took 11.7 seconds, with no exclusions or fallbacks. This supports a stable majority classification under the added positions, but confirms spatially mixed localizer labels within the islands.
+
+### Step 2.7 — full-window five-position check at the kappa plateau
+
+Check whether the center-only plateau at kappa = `2.952e-6` persists when the localizer is sampled at five x0 positions across the central quarter. Keep the physical-mu grid and remaining settings aligned with the existing full-window rho = 4.0 runs.
 
 ```bash
-runscripts/submit_diagnostic_array.sh config/diagnostics/array_spatial_refine_gap_rho4_5_positions.jl \
+runscripts/submit_diagnostic_array.sh config/diagnostics/array_spatial_x0_rho4_5_positions_kappa_midpoint.jl \
   --partition=test --account=phys030424
 ```
 
-Compare vote fractions over the two local intervals with the three-position result. If the majority changes when x0 positions are added, add position-resolved diagnostics before choosing a production consensus rule. If the result is stable, test the candidate `2.952e-6` kappa plateau with multiple x0 positions. Keep Step 3 gated until spatial behavior and the physically supported kappa prescription are established. Then apply the same prescription to full-scan and skip-enabled runs, and require matching transitions before using skipping for production.
+Compare majority-vote transitions and pointwise `topo_fraction` with the center-only result at the same kappa. If spatial mixing changes the detected topology, retain the multi-position consensus explicitly and consider position-resolved output before production. Keep Step 3 gated until spatial behavior and the physically supported kappa prescription are established. Then apply the same prescription to full-scan and skip-enabled runs, and require matching transitions before using skipping for production.
 
 ## 3. Measure whether trivial-interior skipping helps
 
