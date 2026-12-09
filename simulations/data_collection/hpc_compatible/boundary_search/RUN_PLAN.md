@@ -11,12 +11,12 @@ Diagnostic tasks use the dedicated `runscripts/boundary_diagnostic_array.sbatch`
 | Resource | Default | Rationale |
 | --- | ---: | --- |
 | CPUs per task | 12 | Reduces per-task CPU demand for queue placement; Julia uses these as threads and the evaluator caps concurrent workers to the thread count. |
-| Wall time | 30 minutes | Intended for the one-Delta and short skip-comparison diagnostics; longer continuation runs override it below. |
+| Wall time | 15 minutes | Intended for the one-Delta and short skip-comparison diagnostics; longer continuation runs override it below. |
 | Memory | 100 GB | Retains the existing conservative memory ceiling; the workload uses sparse matrices, but no diagnostic-run memory profile is available yet. |
 
-The previous `array_task_config_uVarLTol.jl` run requested 32 CPUs and 24 hours. In the logs, planned slices of about 1,000,000 points took roughly 2–3 minutes, while slices of about 6,200,000 points took roughly 17–23 minutes. Thirteen available task logs ended with Slurm time-limit cancellations; task 14 was still progressing beyond 21 hours in the captured logs. That run used a 1,000,001-point baseline with scaling, whereas these diagnostic configs use 10,001 baseline points and a physical-mu spacing cap, with the largest exact-resolution checks still only tens of thousands of baseline points. The one-Delta and skip diagnostics should therefore be much shorter than 24 hours, even with 12 rather than 32 allocated CPUs.
+The previous `array_task_config_uVarLTol.jl` run requested 32 CPUs and 24 hours. In the logs, planned slices of about 1,000,000 points took roughly 2–3 minutes, while slices of about 6,200,000 points took roughly 17–23 minutes. Thirteen available task logs ended with Slurm time-limit cancellations; task 14 was still progressing beyond 21 hours in the captured logs. That run used a 1,000,001-point baseline with scaling, whereas these diagnostic configs use 10,001 baseline points and a physical-mu spacing cap.
 
-Allow **2 hours** for the full-window and lower-Delta continuation arrays to cover onset probes and task-to-task variation. Override the default by adding `--time=02:00:00` after the config path in those submit commands. These are conservative wall-time caps, not expected runtimes; no diagnostic run has yet been timed on the cluster. Override resources if your scheduler/account requires it, and compare actual `elapsed_seconds` and progress logs before expanding the allocations.
+Step 1 measured actual per-task wall times of about 14–28 seconds, including storage, for 10,001–57,084 baseline points. This supports a 15-minute default for one-Delta and short comparison jobs. Allow **2 hours** for the full-window and lower-Delta continuation arrays to cover onset probes and task-to-task variation. Override the default by adding `--time=02:00:00` after the config path in those submit commands. These are conservative wall-time caps, not expected runtimes. Override resources if your scheduler/account requires it, and compare actual `elapsed_seconds` and progress logs before expanding the allocations.
 
 Load Julia 1.10.3 and submit from `simulations/data_collection/hpc_compatible/boundary_search`:
 
@@ -34,26 +34,46 @@ All three configs use Delta = 0.02, full baseline scans (`skip_trivial_interiors
 
 ```bash
 runscripts/submit_diagnostic_array.sh config/diagnostics/array_mu_u_reference.jl \
-  --partition=compute --account=phys030424
+  --partition=test --account=phys030424
 
 runscripts/submit_diagnostic_array.sh config/diagnostics/array_mu_physical_spacing.jl \
-  --partition=compute --account=phys030424
+  --partition=test --account=phys030424
 
 runscripts/submit_diagnostic_array.sh config/diagnostics/array_mu_fine_validation.jl \
-  --partition=compute --account=phys030424
+  --partition=test --account=phys030424
 ```
 
-The first run uses 10,001 points uniform in `u`. The second caps physical `mu` spacing at `2.4e-4`; the third uses `1.2e-4` at rho 3.4 and 4.0 as a denser check. These are comparison settings, not assumed final resolutions. Compare the gap counts and transition positions at each rho. If the fine check still changes the result, increase resolution for a further small check before moving on.
+The first run uses 10,001 points uniform in `u`. The second caps physical `mu` spacing at `2.4e-4`; the third uses `1.2e-4` at rho 3.4 and 4.0 as a denser check.
+
+Step 1 results:
+
+| rho | Uniform `u`, 10,001 points | `mu` spacing <= `2.4e-4` | `mu` spacing <= `1.2e-4` |
+| ---: | ---: | ---: | ---: |
+| 3.4 | 46 | 47 | 47 |
+| 3.6 | 40 | 44 | — |
+| 3.8 | 32 | 38 | — |
+| 4.0 | 25 | 31 | 32 |
+
+The coarser uniform-`u` grid increasingly undercounts toward high rho. Physical-mu spacing recovers gaps, but the finer check still adds one at rho 4.0. The transition table locates this additional narrow phase interval at approximately `mu=6.03272–6.03284`, comparable to the `1.2e-4` grid spacing. Resolution therefore explains part of the apparent dropoff; the remaining decrease from 47 gaps at rho 3.4 to 32 at rho 4.0 is still present in these endpoint checks and needs converged data before interpretation.
+
+Before Step 2, submit one additional high-rho check at half the finest spacing so the narrow interval is sampled by more than one baseline step:
+
+```bash
+runscripts/submit_diagnostic_array.sh config/diagnostics/array_mu_extra_fine_validation.jl \
+  --partition=test --account=phys030424
+```
+
+This tests rho 3.8 and 4.0 with `mu_baseline_spacing_max=6e-5`. If counts and transition locations agree with the `1.2e-4` results within the recorded transition brackets, use `1.2e-4` for subsequent comparisons. If the count or transitions change again, halve the spacing for a small check before proceeding. The supplied full-window and lower-Delta configs now start at `1.2e-4`; update their spacing and the kappa comparison together if the extra-fine test requires it.
 
 The spacing cap is useful here because the archived `mu_critical` range is about 2.0–5.71: a fixed `u` grid gives progressively coarser physical-`mu` spacing as rho rises. For the full array, the cap causes the baseline target to rise only as needed for this physical spacing, rather than starting at one million points everywhere.
 
 ## 2. Compare kappa after choosing a converged mu grid
 
-The `array_mu_fine_validation.jl` output is the fixed-kappa reference. Compare it with the alternative prescription:
+After the extra-fine resolution check establishes the working spacing, use the fixed-kappa result at that spacing as the reference. The supplied kappa comparison uses `1.2e-4`; update it too if the extra-fine result requires a smaller spacing. Compare it with the alternative prescription:
 
 ```bash
 runscripts/submit_diagnostic_array.sh config/diagnostics/array_kappa_delta_over_L.jl \
-  --partition=compute --account=phys030424
+  --partition=test --account=phys030424
 ```
 
 Both use Delta = 0.02 and the same rho values and physical-mu spacing. The alternative uses `kappa_mode=:delta_over_L`, which gives `kappa=8e-5` for N = 500 at this Delta. Inspect whether counts and transition locations are stable. Do not combine multiple kappas into one `kappas` vector for this comparison: the classifier aggregates the invariant results across those samples.
@@ -64,13 +84,13 @@ These runs sweep four linearly spaced Delta values from 0.03 to 0.02. The first 
 
 ```bash
 runscripts/submit_diagnostic_array.sh config/diagnostics/array_skip_full_reference.jl \
-  --partition=compute --account=phys030424
+  --partition=test --account=phys030424
 
 runscripts/submit_diagnostic_array.sh config/diagnostics/array_skip_default.jl \
-  --partition=compute --account=phys030424
+  --partition=test --account=phys030424
 
 runscripts/submit_diagnostic_array.sh config/diagnostics/array_skip_tighter_padding.jl \
-  --partition=compute --account=phys030424
+  --partition=test --account=phys030424
 ```
 
 Compare transition tables and `excluded_intervals.csv` against the full-scan reference. The tighter-padding variant tests whether slightly larger exclusions concentrate the baseline grid without losing transitions. Keep the default settings if it produces discrepancies or additional fallbacks.
