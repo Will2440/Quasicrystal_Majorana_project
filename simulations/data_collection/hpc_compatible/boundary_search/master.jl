@@ -12,6 +12,7 @@ include(joinpath(ROOT, "core", "coverage.jl"))
 include(joinpath(ROOT, "core", "physics.jl"))
 include(joinpath(ROOT, "core", "sequences.jl"))
 include(joinpath(ROOT, "core", "bandwidth.jl"))
+include(joinpath(ROOT, "core", "kappa_surface.jl"))
 include(joinpath(ROOT, "core", "sweep.jl"))
 include(joinpath(ROOT, "core", "io_utils.jl"))
 include(joinpath(ROOT, "core", "array_metadata_io.jl"))
@@ -106,8 +107,27 @@ function validate_config(cfg::Dict{Symbol,Any})
     cfg[:sweep_mode] in (:vary_t1, :vary_t2) || error("invalid sweep_mode")
     cfg[:skip_trivial_interiors] isa Bool && cfg[:momentum_enabled] isa Bool || error("skip and momentum settings must be boolean")
     !cfg[:skip_trivial_interiors] || cfg[:audit_points_per_interval] > 0 || error("skipping requires at least one audit point per interval")
-    delta = SliceSweep.sweep_parameter(cfg) == :Delta ? first(values) : cfg[:Delta]
-    SliceSweep.kappas_for_delta(cfg, delta)
+    surface = if get(cfg, :kappa_mode, :fixed) == :mu0_surface
+        path = get(cfg, :kappa_surface_path, nothing)
+        path isa AbstractString && !isempty(path) ||
+            error("kappa_mode=:mu0_surface requires :kappa_surface_path")
+        KappaSurfaceLookup.load_surface(String(path))
+    else
+        nothing
+    end
+    for value in (first(values), last(values))
+        if SliceSweep.sweep_parameter(cfg) == :rho
+            rho = Float64(value)
+            t1 = cfg[:sweep_mode] == :vary_t2 ? Float64(cfg[:t1_fixed]) :
+                Float64(cfg[:t2_fixed]) / rho
+            delta = Float64(cfg[:Delta])
+        else
+            t1 = Float64(cfg[:t1_fixed])
+            rho = Float64(cfg[:t2_fixed]) / t1
+            delta = Float64(value)
+        end
+        SliceSweep.kappas_for_parameters(cfg, rho, delta, t1; surface=surface)
+    end
     return cfg
 end
 
@@ -121,18 +141,33 @@ function make_context(cfg)
     isfinite(phason) || error("selected phason must be finite")
     length(sequence) >= cfg[:N] || error("selected sequence is shorter than N")
     all(index -> index in (1, 2), sequence[1:cfg[:N]]) || error("sequence entries must be 1 or 2")
+    surface = if get(cfg, :kappa_mode, :fixed) == :mu0_surface
+        KappaSurfaceLookup.load_surface(String(cfg[:kappa_surface_path]))
+    else
+        nothing
+    end
+    if surface !== nothing
+        surface.N == cfg[:N] ||
+            error("Kappa surface N=$(surface.N) does not match configured N=$(cfg[:N])")
+        isapprox(gamma, surface.sequence_slope; rtol=0.0, atol=1e-10) ||
+            error("Selected sequence slope does not match the mu=0 kappa surface")
+        isapprox(phason, surface.sequence_phason; rtol=0.0, atol=1e-10) ||
+            error("Selected sequence phason does not match the mu=0 kappa surface")
+        println("Loaded mu=0 kappa surface with $(surface.repaired_nodes) near-zero samples replaced using positive_3")
+    end
     x0s = cfg[:x0_count] == 1 ? [Float64(cfg[:N] / 2)] :
         collect(range(cfg[:N] / 2 - cfg[:x0_alpha] * cfg[:N],
                       cfg[:N] / 2 + cfg[:x0_alpha] * cfg[:N]; length=cfg[:x0_count]))
     return (sequence=sequence, gamma=gamma, phason=phason, x0s=x0s,
-            fixed_mu_critical=SliceSweep.fixed_mu_critical(cfg, gamma))
+            fixed_mu_critical=SliceSweep.fixed_mu_critical(cfg, gamma), kappa_surface=surface)
 end
 
 function evaluate_point(value::Float64, u::Float64, cfg, ctx)
     params = SliceSweep.physical_parameters(value, cfg, ctx.gamma, ctx.fixed_mu_critical)
     isfinite(params.mu_critical) && params.mu_critical > 0 || error("mu_critical must be finite and positive")
     mu = u * params.mu_critical
-    kappas = SliceSweep.kappas_for_delta(cfg, params.Delta)
+    kappas = SliceSweep.kappas_for_parameters(cfg, params.rho, params.Delta, params.t1;
+        surface=ctx.kappa_surface)
     result = DynamicPhysics.evaluate_specloc_point(Int(cfg[:N]), [params.t1, params.t2], mu,
         params.Delta, ctx.sequence, ctx.x0s, kappas;
         calc_invariant=get(cfg, :calc_invariant, true), calc_lowest_evals=get(cfg, :calc_lowest_evals, true),
@@ -329,7 +364,9 @@ function scan_slice(value, execution_id, cfg, ctx, predictions, exclusions, tota
         slice_result = (execution_id=execution_id, kind=kind, sweep_value=value, rho=params.rho, Delta=params.Delta,
             sweep_parameter=String(SliceSweep.sweep_parameter(cfg)), mu_critical=params.mu_critical,
             mu_min=cfg[:u_range][1] * params.mu_critical, mu_max=cfg[:u_range][2] * params.mu_critical,
-            kappa_mode=String(cfg[:kappa_mode]), kappa_values=join(SliceSweep.kappas_for_delta(cfg, params.Delta), ";"),
+            kappa_mode=String(cfg[:kappa_mode]),
+            kappa_values=join(SliceSweep.kappas_for_parameters(cfg, params.rho, params.Delta,
+                params.t1; surface=ctx.kappa_surface), ";"),
             gap_count=gap_count, transitions=transitions, n_points=length(observations),
             n_baseline=length(plan.points), n_predictions=length(predictions),
             n_exclusions=length(active_exclusions), fallback=fallback, elapsed_seconds=time()-started)

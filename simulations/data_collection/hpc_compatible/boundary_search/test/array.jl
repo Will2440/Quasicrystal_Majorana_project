@@ -11,6 +11,7 @@ include(joinpath(root, "core", "array_config.jl"))
 include(joinpath(root, "core", "array_metadata_io.jl"))
 include(joinpath(root, "core", "bandwidth.jl"))
 include(joinpath(root, "core", "slice_search.jl"))
+include(joinpath(root, "core", "kappa_surface.jl"))
 include(joinpath(root, "core", "sweep.jl"))
 
 function load_task(task)

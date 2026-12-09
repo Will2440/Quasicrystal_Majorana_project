@@ -10,6 +10,7 @@ final_data_masters_thesis/
 raw_data/
 results/
 *.csv
+!simulations/data_collection/hpc_compatible/boundary_search/data/kappa_mu0_surface_N500.csv
 *.dat
 *.out
 *.log

@@ -123,6 +123,33 @@ def main():
     fig.savefig(out / "linear_vs_log_delta_maps_homogeneous.png", dpi=160)
     plt.close(fig)
 
+    for filename, y_transform, title, ylabel in (
+        (
+            "log_rho_log_delta_homogeneous.png",
+            lambda r, d: (np.log(r) / np.log(PHI), np.log(d) / np.log(PHI)),
+            "Homogeneous map: log_phi(rho) vs log_phi(Delta)",
+            r"$\log_\phi(\Delta)$",
+        ),
+        (
+            "log_rho_log_delta_over_gref_homogeneous.png",
+            lambda r, d: (
+                np.log(r) / np.log(PHI),
+                np.log(d / g_reference) / np.log(PHI),
+            ),
+            "Homogeneous map: log_phi(rho) vs log_phi(Delta/g_ref)",
+            r"$\log_\phi(\Delta/g_{ref})$",
+        ),
+    ):
+        fig, ax = plt.subplots(figsize=(10, 7), constrained_layout=True)
+        p = draw_homogeneous_map(
+            ax, rho_edges, delta_edges, homogeneous_counts,
+            y_transform, title, r"$\log_\phi(\rho)$", ylabel, lognorm,
+        )
+        cbar = fig.colorbar(p, ax=ax, pad=0.13)
+        cbar.set_label("N_gaps (log color scale)")
+        fig.savefig(out / filename, dpi=160)
+        plt.close(fig)
+
     # If Delta_n is approximately g_n * (rho - rho0), this coordinate is
     # chi = log_phi[g_ref * (rho-rho0) / Delta_n]. A drop in g by phi
     # advances chi by approximately one, regardless of the absolute slope.

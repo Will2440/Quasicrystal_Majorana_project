@@ -32,7 +32,7 @@ The first comparison used Delta = 0.02 and a historical fixed kappa of `1e-5`.
 
 ### Step 2 — kappa sensitivity at Delta = 0.02
 
-All comparisons use the `1.2e-4` physical-mu spacing cap, full baseline scans, and rho endpoints 3.4 and 4.0. In this implementation, `:delta_over_L` means `2*Delta/N`; for Delta = 0.02 and N = 500, the estimate is `8e-5`.
+All comparisons use the `1.2e-4` physical-mu spacing cap, full baseline scans, and rho endpoints 3.4 and 4.0. In this implementation, `:two_delta_over_N` means `2*Delta/N`; for Delta = 0.02 and N = 500, the estimate is `8e-5`.
 
 | kappa | Relation to estimate | rho 3.4 gaps / transitions | rho 4.0 gaps / transitions |
 | ---: | --- | ---: | ---: |
@@ -81,7 +81,35 @@ Values are `2*E_bulk_proxy/N`; per-point eigenvalue summaries are in [`samples.c
 
 **Caveat — near-zero modes and interpolation:** At rho = 3.8, Delta = 1, the saved grid run's three lowest positive values are approximately `1.07e-16`, `2.75e-14`, and `0.819`; a repeat eigensolve returned two values of order `1e-14` before the `0.819` level. The second-positive proxy is therefore dominated by near-zero modes at this point. The working physical interpretation is that additional near-zero positive eigenvalues can be mid-gap phason modes; they do not automatically imply a bulk-gap closing. Smooth or interpolate over such samples where appropriate, while retaining the raw eigenvalues as flags. The strict positive-eigenvalue count ranges from 499 to 501 because near-zero values can change sign at floating-point precision; the CSV retains the first three positive values and the count to flag such cases. At small Delta, finite-size level spacing also matters: these estimates are for N = 500 and should not be transferred to another N without recalibration.
 
-**Decision:** This coarse grid supports the proposed rho- and Delta-dependent kappa prescription as a practical route. For now, use the mu=0 samples as the guide and treat the bound as a rho-Delta function, without adding a mu-resolved eigensolve to the next run. The script is [`kappa_bound_mu0_grid.jl`](../../local_machine/kappa_bound_mu0_grid.jl); it completed the 49 dense eigensolves in about four minutes using 10 BLAS threads.
+**Decision:** This 49-point grid was a pilot for the rho- and Delta-dependent prescription. Its values are superseded where the expanded production base mesh below overlaps it.
+
+### Expanded mu=0 kappa proxy — production base mesh
+
+The local script now uses the exact configured base mesh: 61 rho values from 1.0 to 4.0 in steps of 0.05, crossed with the 11 exponentially concentrated Delta slices from 1.0 to 0.001. The 671 dense eigensolves completed in 3,534 seconds using 10 BLAS threads. All rows were finite, and the 14 exact `(rho, Delta)` overlaps with the earlier pilot reproduce identically.
+
+Raw results: [`samples.csv`](../../local_machine/results/kappa_bound_mu0_2026-12-09-14-05-50/samples.csv) and [`metadata.txt`](../../local_machine/results/kappa_bound_mu0_2026-12-09-14-05-50/metadata.txt). Adaptive Delta-onset points are not in this base mesh.
+
+The second-lowest-positive proxy is near numerical zero (`positive_2 < 1e-10`) at 91/671 points, all at Delta >= 0.074679; none of the 11 Delta slices at or below 0.044244 have such a sample. The raw eigenvalues remain flagged. At all 91 flagged points, `positive_3` is finite and above the threshold; at the 87 points with valid adjacent-rho neighbors, its proxy matches their geometric mean within about 5.1%. This supports using the third-positive eigenvalue as a bulk proxy at those flagged cells, rather than passing a near-zero value to the search.
+
+Representative clean-region values show the strong rho and Delta dependence:
+
+| rho | kappa proxy at Delta = 0.0238425 | kappa proxy at Delta = 0.001 |
+|---:|---:|---:|
+| 1.0 | `1.963e-4` | `3.041e-5` |
+| 2.0 | `5.774e-5` | `8.475e-6` |
+| 3.0 | `1.214e-5` | `1.570e-6` |
+| 3.4 | `6.839e-6` | `8.539e-7` |
+| 3.6 | `5.202e-6` | `6.401e-7` |
+| 3.8 | `3.993e-6` | `4.848e-7` |
+| 4.0 | `3.091e-6` | `3.709e-7` |
+
+As an initial interpolation check, log-log interpolation in Delta between 0.010167 and 0.0238425 was compared with the earlier direct Delta = 0.02 samples at seven rho values. It overestimates those direct kappa proxies by 0.84–3.98% (mean absolute error 2.92%); linear interpolation in Delta is worse. This confirmed that Delta = 0.02 should be measured directly for the immediate diagnostic rather than supplied by a simple interpolant.
+
+The exact Delta = 0.02 slice has now been calculated at all 61 rho anchors with 10 Julia threads and one BLAS thread. All 61 second-positive values are above `1e-10`, and the seven points overlapping the earlier direct samples agree to floating-point precision. Results are in [`samples.csv`](../../local_machine/results/kappa_bound_mu0_2026-12-09-15-11-49/samples.csv), with execution details in [`metadata.txt`](../../local_machine/results/kappa_bound_mu0_2026-12-09-15-11-49/metadata.txt). Representative values are `1.6640e-4` at rho = 1, `5.3071e-6` at rho = 3.4, and `2.3616e-6` at rho = 4.0.
+
+The runtime surface now combines both direct CSV runs into [`kappa_mu0_surface_N500.csv`](data/kappa_mu0_surface_N500.csv), with 732 unique samples over 61 rho values and 12 Delta values. At calibrated nodes, valid `positive_2` values are preserved and the 91 flagged cells use `positive_3`. For adaptive Delta values, a local polynomial in `(log Delta, log kappa)` using up to five neighboring slices was compared with 21 withheld direct points: mean absolute error was 0.27%, with a maximum of 1.14%. Leave-one-out rho interpolation across valid nodes had 0.06% mean absolute error and 0.64% maximum absolute error.
+
+**Decision:** The parameter-aware lookup is implemented as `kappa_mode=:mu0_surface`. It checks N and the selected sequence metadata, rescales for t1, records the selected kappa per point and slice, and fails outside the calibrated surface. Use it for fixed-prescription convergence runs; the interpolation error remains part of the uncertainty when probing between Delta slices.
 
 ### Step 2.1 — kappa values guided by the mu=0 surface
 
@@ -176,13 +204,51 @@ The full-window five-position run at kappa = `3.542e-6` gives 50 gaps / 99 trans
 
 **Decision:** Before skip tuning, check the spatial/kappa profile at intermediate rho values. At Delta = 0.02, use 1.25x the mu=0 proxy at rho = 3.4, 3.6 and 3.8 (the rho = 4.0 result is already available). Pair center-only and five-position scans at rho = 3.6 and 3.8, and compare rho = 3.4 against its existing center-only run. These five independent scans can run in parallel. Keep the lower-Delta continuation secondary until the rho profile is understood.
 
-## Current interpretation and next test
+### Step 2.10 results — intermediate-rho spatial check
 
-The resolution test shows that part of the high-rho falloff was numerical under-sampling. Kappa also strongly affects the detected topology, but the invariant sweep alone cannot tell which kappa is physically correct. In particular, stable counts at rho = 4.0 coexist with measurable transition movement, while rho = 3.4 changes topology close to `2*Delta/N`.
+All scans were full baseline scans at Delta = 0.02 with no exclusions or fallbacks. At each rho, the five-position majority preserves every center-only transition bracket and adds exactly one narrow majority-topological interval:
 
-The next batch is five independent Delta = 0.02 scans to map spatial behavior at rho = 3.4–3.8, all using 1.25x the sampled mu=0 kappa proxy. Run the existing center-only rho = 3.4 config at `6.634e-6` as its reference, plus paired center/five-position configs at rho = 3.6 and 3.8. The rho = 4.0 five-position data at the same proxy factor are already available. Submit the five tasks in parallel if queue capacity permits. Use these results to establish whether the rho = 4.0 spatial behavior is localized or systematic before skip-efficiency comparisons. Do not select kappa by maximizing gap count.
+| rho | kappa | Center gaps / transitions | Five-position gaps / transitions | Center brackets matched | Added island transition centers (mu) | Mixed-position samples |
+|---:|---:|---:|---:|---:|---:|---:|
+| 3.4 | `6.634e-6` | 51 / 101 | 52 / 103 | 101 / 101 | 5.204181, 5.204421 | 398 / 49,667 (0.80%) |
+| 3.6 | `5.019e-6` | 54 / 107 | 55 / 109 | 107 / 107 | 5.480436, 5.480556 | 273 / 52,139 (0.52%) |
+| 3.8 | `3.832e-6` | 52 / 103 | 53 / 105 | 103 / 103 | 5.757170, 5.757290 | 218 / 54,611 (0.40%) |
 
-Once kappa is selected from that physical check, use one consistent prescription in the full-scan and skip-enabled comparisons. Require matching transitions before accepting skip settings for efficiency. Only then proceed to the full rho-Delta window. A lower-Delta continuation and the proposed gradient-predictive overhaul remain later goals, dependent on a clean reference dataset.
+The added interval is represented by a single majority-topological baseline sample at each rho, supported by 3/5 x0 positions. The majority label differs from center-only at only 6, 3 and 4 sampled mu values, respectively. Five-position runs took 37.6–43.2 seconds versus 23.4–25.1 seconds for center-only scans, about 1.6–1.7x the observed cost.
+
+The interval center shifts from mu ≈ 5.2043 to 5.4805 to 5.7572 as rho increases by 0.2, an approximately linear drift of 1.38 in mu per unit rho. This makes the feature look systematic rather than an isolated rho = 4.0 anomaly. It is still a narrow, spatially mixed majority result, not unanimous topology; the intermediate-rho tests also use only one kappa each, so they do not establish kappa-independence. The rho = 4.0 refinements already show a related interval is resolved over several fine-grid samples, also with 3/5 support.
+
+**Finding:** The five-position majority convention generalizes across rho = 3.4–4.0: it retains the center-only boundary set and consistently adds one high-mu gap. The center-only method therefore misses a reproducible spatial-majority feature, but the available output does not show which individual positions support it or establish that a 3/5 vote is the physically correct rule.
+
+**Decision:** Refine the added interval at rho = 3.4, 3.6 and 3.8 with five positions, the same kappa values, and a 2e-5 physical-mu spacing cap. Then use the five-position full scan as the reference for a matched skip-enabled comparison, while retaining the 3/5 support as an explicit ambiguity in the reported boundary data. Do not select kappa by maximizing gap count.
+
+## Revised objective and diagnostic sequence
+
+The working physical assumption is that the mu = 0 bulk-gap estimate defines the kappa lower-bound prescription for each `(rho, Delta)`. Kappa is therefore not a free tuning parameter to select by maximizing counts or by demanding identical transition locations across kappas. At fixed kappa, the spectral-localiser signature can change as its eigenvalues cross zero; changing kappa can move transitions in mu and move gap-onset locations in rho-Delta. The objective is to hold the prescribed kappa fixed while testing whether the computed gap count is stable under improvements to the numerical search.
+
+The existing mu = 0 proxy calculation samples 49 `(rho, Delta)` pairs. The calibrated production window has 61 rho anchors (`1.0:0.05:4.0`) and 11 base Delta slices (`1.0` to `0.001`), with additional adaptive onset slices. The existing surface is a useful pilot, not yet a full-window kappa prescription. The local calculation script is [`kappa_bound_mu0_grid.jl`](../../local_machine/kappa_bound_mu0_grid.jl).
+
+### Gate A — establish the prescribed kappa surface
+
+Calculate the mu = 0 proxy across the production rho-Delta mesh, retaining the raw low positive eigenvalues and flags for near-zero/mid-gap-mode cases. Produce a cached table or surface returning one prescribed kappa for every `(rho, Delta)` point. For adaptive onset slices, evaluate and cache additional points or interpolate only within a surface whose interpolation has been checked against withheld direct eigensolves. Keep the existing caveat that the second-lowest strictly positive eigenvalue can be contaminated by near-zero modes; do not silently treat flagged values as ordinary bulk gaps.
+
+### Gate B — apply the surface in the boundary search
+
+The search now supports `:fixed`, `:two_delta_over_N = 2*Delta/N`, and the parameter-aware `:mu0_surface` lookup. The surface receives both rho and Delta, records the selected kappa in every result, and fails explicitly outside its calibrated domain. Do not pass several kappa values together as a substitute: the current classifier aggregates those samples rather than treating them as alternative parameter settings.
+
+### Gate C — test mu-resolution convergence at fixed prescribed kappa
+
+At representative high-rho points and the lowest target Delta, disable trivial-interior skipping and use the exact surface value throughout each comparison. Compare the current physical-mu spacing cap with successively finer spacing. Require the gap count and transition brackets to settle; if differences remain, refine locally around the affected mu intervals before increasing the full-window point count. This tests whether zero crossings are being missed without confusing that question with a kappa change.
+
+### Gate D — test rho-Delta sampling at fixed prescribed kappa
+
+After mu sampling is converged, refine rho/Delta spacing and onset tolerances around the high-rho count-loss frontier, retaining the single-gap-count change criterion. Compare onset brackets and counts between coarse and refined parameter meshes. If the count decrease survives both mu and rho-Delta refinement at the prescribed kappa, accept it as the result under the current physical assumptions rather than tuning kappa to erase it.
+
+### Gate E — tune other algorithm settings
+
+Only after the full-scan count is stable, compare spatial-position conventions and then `skip_trivial_interiors` against an otherwise identical full-scan reference. Accept skip settings only when they preserve the converged counts and transition structure. Evaluate gradient-predictive search after that, as an efficiency proposal with audit/fallback checks rather than as the source of the reference data.
+
+**Deferred:** The Step 2.11 fine refinements characterize a narrow spatial-majority island, but that island is not the main unresolved cause of the broad high-rho/low-Delta behavior. Defer those scans unless the spatial feature itself becomes a priority; first complete Gates A–D.
 
 ## Run-data references
 

@@ -33,8 +33,9 @@ Dict{Symbol,Any}(
 
     :x0_alpha => 0.125 / 4,
     :x0_count => 1,
-    :kappa_mode => :user_defined, # :user_defined, :delta_over_L
-    :kappas => [1e-5],
+    :kappa_mode => :fixed, # :fixed, :two_delta_over_N, :mu0_surface
+    :kappa_fixed => 1e-5,
+    :kappa_surface_path => joinpath(boundary_dir, "data", "kappa_mu0_surface_N500.csv"),
 
     :calc_invariant => true,
     :calc_lowest_evals => false,

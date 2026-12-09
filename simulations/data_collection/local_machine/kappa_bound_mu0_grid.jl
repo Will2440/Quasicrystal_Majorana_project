@@ -15,24 +15,34 @@ const SEQUENCE_PATH = joinpath(
 
 include(joinpath(BOUNDARY_DIR, "core", "sequences.jl"))
 include(joinpath(BOUNDARY_DIR, "core", "physics.jl"))
+include(joinpath(BOUNDARY_DIR, "core", "slice_search.jl"))
 using .DynamicSequences
 using .DynamicPhysics
+using .SliceSearch
 
 const N = 500
 const MU = 0.0
 const T1 = 1.0
-const RHO_VALUES = [1.0, 2.0, 3.0, 3.4, 3.6, 3.8, 4.0]
-const DELTA_VALUES = sort!(
-    unique(vcat(10.0 .^ range(0.0, -3.0; length=5), 0.02, 0.0005));
-    rev=true,
-)
+const RHO_VALUES = collect(1.0:0.05:4.0)
+const DELTA_VALUES = SliceSearch.build_delta_grid(1.0, 0.001, 11, :exponential; concentration=4.0)
 const TARGET_SLOPE = 2 / (1 + sqrt(5))
 const TARGET_PHASON = TARGET_SLOPE
 
+function selected_delta_values()
+    delta_override = strip(get(ENV, "KAPPA_GRID_DELTA_ONLY", ""))
+    isempty(delta_override) && return DELTA_VALUES
+    delta = parse(Float64, delta_override)
+    isfinite(delta) && delta > 0 || error("KAPPA_GRID_DELTA_ONLY must be finite and positive")
+    return [delta]
+end
+
 function main()
-    blas_threads = parse(Int, get(ENV, "KAPPA_BLAS_THREADS", "10"))
+    blas_threads = parse(Int, get(ENV, "KAPPA_BLAS_THREADS", "1"))
     1 <= blas_threads <= 10 || error("KAPPA_BLAS_THREADS must be between 1 and 10")
     BLAS.set_num_threads(blas_threads)
+    delta_values = selected_delta_values()
+    points = [(rho, delta) for rho in RHO_VALUES for delta in delta_values]
+    samples = Vector{NamedTuple}(undef, length(points))
 
     isfile(SEQUENCE_PATH) || error("Sequence BSON not found: $SEQUENCE_PATH")
     sequences, phis, phasons = DynamicSequences.load_sequences_from_bson(SEQUENCE_PATH)
@@ -60,70 +70,82 @@ function main()
         println(io, "E_bulk proxy: second-lowest strictly positive eigenvalue at mu=0.")
         println(io, "kappa_bound_estimate = 2 * E_bulk_proxy / N.")
         println(io, "N=$N, mu=$MU, t1=$T1, BLAS threads=$blas_threads")
+        println(io, "Julia threads=$(Threads.nthreads())")
         println(io, "Sequence BSON: $SEQUENCE_PATH")
         println(io, "Selected sequence index=$sequence_index, slope=$selected_slope, phason=$selected_phason")
+        scope = isempty(strip(get(ENV, "KAPPA_GRID_DELTA_ONLY", ""))) ?
+            "full configured base rho-Delta mesh" : "single Delta slice from KAPPA_GRID_DELTA_ONLY"
+        println(io, "Grid scope: $scope; adaptive onset slices are not included.")
         println(io, "rho values: $(join(RHO_VALUES, ", "))")
-        println(io, "Delta values: $(join(DELTA_VALUES, ", "))")
+        println(io, "Delta values: $(join(delta_values, ", "))")
+    end
+
+    println("Computing $(length(points)) points with $(Threads.nthreads()) Julia threads and $blas_threads BLAS thread(s)")
+    Threads.@threads for index in eachindex(points)
+        rho, delta = points[index]
+        started = time()
+        hamiltonian = DynamicPhysics.np_create_bdg_hamiltonian(
+            N,
+            [T1, rho],
+            MU,
+            delta,
+            sequence,
+        )
+        real_hamiltonian = Matrix{Float64}(real.(hamiltonian))
+        isapprox(real_hamiltonian, transpose(real_hamiltonian); atol=1e-12, rtol=0.0) ||
+            error("BdG Hamiltonian is not symmetric at rho=$rho, Delta=$delta")
+
+        eigenvalues = eigvals(Symmetric(real_hamiltonian))
+        positive = eigenvalues[eigenvalues .> 0.0]
+        length(positive) >= 3 ||
+            error("Fewer than three positive eigenvalues at rho=$rho, Delta=$delta")
+
+        e_bulk_proxy = positive[2]
+        samples[index] = (
+            rho=rho,
+            Delta=delta,
+            mu=MU,
+            N=N,
+            t1=T1,
+            t2=rho,
+            sequence_index=sequence_index,
+            sequence_slope=selected_slope,
+            sequence_phason=selected_phason,
+            n_positive=length(positive),
+            positive_1=positive[1],
+            positive_2=positive[2],
+            positive_3=positive[3],
+            kappa_bulk_estimate=2 * e_bulk_proxy / N,
+            kappa_delta_over_N=2 * delta / N,
+            bulk_to_delta_ratio=e_bulk_proxy / delta,
+            elapsed_seconds=time() - started,
+        )
     end
 
     open(csv_path, "w") do io
         println(io, "rho,Delta,mu,N,t1,t2,sequence_index,sequence_slope,sequence_phason,n_positive,positive_1,positive_2,positive_3,kappa_bulk_estimate,kappa_delta_over_N,bulk_to_delta_ratio,elapsed_seconds")
-        for rho in RHO_VALUES
-            t_n = [T1, rho]
-            for delta in DELTA_VALUES
-                started = time()
-                hamiltonian = DynamicPhysics.np_create_bdg_hamiltonian(
-                    N,
-                    t_n,
-                    MU,
-                    delta,
-                    sequence,
-                )
-                real_hamiltonian = Matrix{Float64}(real.(hamiltonian))
-                isapprox(real_hamiltonian, transpose(real_hamiltonian); atol=1e-12, rtol=0.0) ||
-                    error("BdG Hamiltonian is not symmetric at rho=$rho, Delta=$delta")
-
-                eigenvalues = eigvals(Symmetric(real_hamiltonian))
-                positive = eigenvalues[eigenvalues .> 0.0]
-                length(positive) >= 3 ||
-                    error("Fewer than three positive eigenvalues at rho=$rho, Delta=$delta")
-
-                e_bulk_proxy = positive[2]
-                kappa_bulk = 2 * e_bulk_proxy / N
-                kappa_delta = 2 * delta / N
-                elapsed = time() - started
-
-                @printf(
-                    io,
-                    "%.17g,%.17g,%.17g,%d,%.17g,%.17g,%d,%.17g,%.17g,%d,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.6f\n",
-                    rho,
-                    delta,
-                    MU,
-                    N,
-                    T1,
-                    rho,
-                    sequence_index,
-                    selected_slope,
-                    selected_phason,
-                    length(positive),
-                    positive[1],
-                    positive[2],
-                    positive[3],
-                    kappa_bulk,
-                    kappa_delta,
-                    e_bulk_proxy / delta,
-                    elapsed,
-                )
-                flush(io)
-                @printf(
-                    "rho=%.3g Delta=%.6g E_bulk~%.8g kappa_bound~%.8g (%.2fs)\n",
-                    rho,
-                    delta,
-                    e_bulk_proxy,
-                    kappa_bulk,
-                    elapsed,
-                )
-            end
+        for sample in samples
+            @printf(
+                io,
+                "%.17g,%.17g,%.17g,%d,%.17g,%.17g,%d,%.17g,%.17g,%d,%.17g,%.17g,%.17g,%.17g,%.17g,%.17g,%.6f\n",
+                sample.rho,
+                sample.Delta,
+                sample.mu,
+                sample.N,
+                sample.t1,
+                sample.t2,
+                sample.sequence_index,
+                sample.sequence_slope,
+                sample.sequence_phason,
+                sample.n_positive,
+                sample.positive_1,
+                sample.positive_2,
+                sample.positive_3,
+                sample.kappa_bulk_estimate,
+                sample.kappa_delta_over_N,
+                sample.bulk_to_delta_ratio,
+                sample.elapsed_seconds,
+            )
         end
     end
 

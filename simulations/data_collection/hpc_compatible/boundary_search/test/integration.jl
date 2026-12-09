@@ -33,7 +33,7 @@ end
         cfg[:n_rho_slices] = 1
         cfg[:u_baseline_points] = 3
         cfg[:transition_max_refine_iters] = 2
-        cfg[:kappa_mode] = :delta_over_L
+        cfg[:kappa_mode] = :two_delta_over_N
         config_path = joinpath(directory, "config.jl")
         open(config_path, "w") do io
             print(io, repr(cfg))
@@ -107,6 +107,30 @@ const received_kappas = Ref{Vector{Float64}}(Float64[])
         gap_mean=0.1, gap_max=0.1, n_samples=length(x0s) * length(kappas))
 end
 
+@testset "mu=0 kappa surface integration" begin
+    mktempdir() do directory
+        cfg = fixture(directory)
+        surface_path = joinpath(directory, "kappa_surface.csv")
+        CSV.write(surface_path, DataFrame(vec([
+            (rho=rho, Delta=delta, mu=0.0, N=6, t1=1.0,
+             sequence_slope=0.5, sequence_phason=0.0,
+             positive_2=3e-3 * rho * 6 / 2, positive_3=0.02)
+            for rho in (1.1, 1.3, 1.5), delta in (0.1, 0.2)
+        ])))
+        merge!(cfg, Dict{Symbol,Any}(
+            :kappa_mode => :mu0_surface, :kappa_surface_path => surface_path,
+            :Delta => 0.1, :n_rho_slices => 2, :u_baseline_points => 3,
+            :transition_max_refine_iters => 0))
+        classifier[] = (rho, delta, u) -> 1
+        run = BoundarySearch.run_search(cfg)
+        @test run.stop_reason == "completed"
+        @test length(run.results) == 2
+        points = CSV.read(joinpath(run.run_root, "slices", "slice_0001", "point_results.csv"), DataFrame)
+        @test all(Float64(row.kappa_values) ≈ 3e-3 * row.rho for row in eachrow(points))
+        @test all(==("mu0_surface"), points.kappa_mode)
+    end
+end
+
 @testset "Physical baseline spacing in slices" begin
     mktempdir() do directory
         cfg = fixture(directory)
@@ -139,7 +163,7 @@ end
                 cfg[:rho_start], cfg[:rho_max] = 0.9, 0.5
             elseif mode == :delta_down
                 cfg[:sweep_parameter] = :Delta
-                cfg[:kappa_mode] = :delta_over_L
+                cfg[:kappa_mode] = :two_delta_over_N
             end
             progress(rho, delta) = mode == :rho_up ? (rho - 1.1) / 0.4 :
                 mode == :rho_down ? (0.9 - rho) / 0.4 : (0.5 - delta) / 0.4

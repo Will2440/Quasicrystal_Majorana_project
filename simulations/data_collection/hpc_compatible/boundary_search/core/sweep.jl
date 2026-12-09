@@ -2,25 +2,49 @@ module SliceSweep
 
 using ..DynamicBandwidth
 using ..SliceSearch
+using ..KappaSurfaceLookup
 
-export sweep_parameter, sweep_grid, sweep_progress, fixed_mu_critical, physical_parameters, kappas_for_delta
+export sweep_parameter, sweep_grid, sweep_progress, fixed_mu_critical, physical_parameters,
+       kappas_for_parameters
 
 sweep_parameter(cfg) = get(cfg, :sweep_parameter, :rho)
 
-function kappas_for_delta(cfg, delta::Real)
-    mode = get(cfg, :kappa_mode, :user_defined)
-    if mode == :user_defined
-        values = Float64.(collect(cfg[:kappas]))
-        !isempty(values) && all(value -> isfinite(value) && value >= 0, values) ||
-            error("kappas must be a nonempty collection of finite nonnegative values")
+function kappas_for_parameters(cfg, rho::Real, delta::Real, t1::Real; surface=nothing)
+    mode = get(cfg, :kappa_mode, :fixed)
+    if mode in (:fixed, :user_defined)
+        values = if haskey(cfg, :kappas)
+            Float64.(collect(cfg[:kappas]))
+        elseif haskey(cfg, :kappa_fixed)
+            [Float64(cfg[:kappa_fixed])]
+        else
+            error("kappa_mode=:fixed requires :kappa_fixed or the legacy :kappas key")
+        end
+        length(values) == 1 && all(value -> isfinite(value) && value >= 0, values) ||
+            error("fixed kappa must be exactly one finite nonnegative value")
         return values
-    elseif mode == :delta_over_L
+    elseif mode in (:two_delta_over_N, :delta_over_L)
         length_sites = cfg[:N]
-        length_sites isa Integer && length_sites > 0 || error("N must be a positive integer for kappa_mode=:delta_over_L")
-        isfinite(delta) && delta >= 0 || error("Delta must be finite and nonnegative for kappa_mode=:delta_over_L")
+        length_sites isa Integer && length_sites > 0 ||
+            error("N must be a positive integer for kappa_mode=:two_delta_over_N")
+        isfinite(delta) && delta >= 0 ||
+            error("Delta must be finite and nonnegative for kappa_mode=:two_delta_over_N")
         return [2 * Float64(delta) / length_sites]
+    elseif mode == :mu0_surface
+        surface isa KappaSurface ||
+            error("kappa_mode=:mu0_surface requires a loaded kappa surface")
+        isfinite(rho) && rho > 0 || error("rho must be finite and positive for kappa_mode=:mu0_surface")
+        isfinite(delta) && delta > 0 || error("Delta must be finite and positive for kappa_mode=:mu0_surface")
+        isfinite(t1) && t1 > 0 || error("t1 must be finite and positive for kappa_mode=:mu0_surface")
+        surface.N == cfg[:N] ||
+            error("Kappa surface N=$(surface.N) does not match configured N=$(cfg[:N])")
+        calibrated_delta = Float64(delta) / Float64(t1) * surface.t1
+        kappa = estimate(surface, Float64(rho), calibrated_delta) *
+            Float64(t1) / surface.t1
+        isfinite(kappa) && kappa > 0 ||
+            error("mu=0 kappa surface returned an invalid estimate")
+        return [kappa]
     end
-    error("Unknown kappa_mode: $mode (expected :user_defined or :delta_over_L)")
+    error("Unknown kappa_mode: $mode (expected :fixed, :two_delta_over_N, or :mu0_surface)")
 end
 
 function sweep_grid(cfg)

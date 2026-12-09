@@ -30,7 +30,7 @@ Each task writes its effective config, planned fixed values, slice summaries, tr
 
 ## 1. Check physical-mu resolution at a shared Delta
 
-All three configs use Delta = 0.02, full baseline scans (`skip_trivial_interiors=false`) and the archived `user_defined` kappa of `1e-5`.
+All three configs use Delta = 0.02, full baseline scans (`skip_trivial_interiors=false`) and the archived fixed kappa of `1e-5`.
 
 ```bash
 runscripts/submit_diagnostic_array.sh config/diagnostics/array_mu_u_reference.jl \
@@ -76,7 +76,7 @@ runscripts/submit_diagnostic_array.sh config/diagnostics/array_kappa_delta_over_
   --partition=test --account=phys030424
 ```
 
-Both use Delta = 0.02 and the same rho values and physical-mu spacing. In the implementation, `kappa_mode=:delta_over_L` is exactly `2*Delta/N`, giving `kappa=8e-5` for N = 500 at this Delta. Do not combine multiple kappas into one `kappas` vector: the classifier aggregates the invariant results across those samples.
+Both use Delta = 0.02 and the same rho values and physical-mu spacing. In the implementation, `kappa_mode=:two_delta_over_N` is exactly `2*Delta/N`, giving `kappa=8e-5` for N = 500 at this Delta. Do not combine multiple kappas into one `kappas` vector: the classifier aggregates the invariant results across those samples.
 
 ### Complete Step 2 results and follow-up
 
@@ -102,7 +102,7 @@ The `8.5e-5` and `9e-5` follow-ups do **not** establish one stable topology acro
 
 Here, bracket matching compares the closed physical-mu intervals in `transition_boundaries.csv`; endpoint-touching intervals count as overlap. This makes the rho-4 agreement just above the estimate encouraging, but the rho-3.4 sensitivity prevents selecting a common production kappa from these runs. At `1.2e-4`, counts decrease further at both endpoints. These results and the overall analysis aims are tracked in [FINDINGS.md](FINDINGS.md).
 
-**Next run: continue Step 2 with mu=0-guided kappa values.** Use the sampled rho-Delta surface in [FINDINGS.md](FINDINGS.md) as the current guide; do not add a mu-resolved eigensolve at this stage. At Delta = 0.02, test approximately `5.31e-6` and `8.0e-6` at rho = 3.4, and `2.36e-6` and `3.54e-6` at rho = 4.0. Compare transition structure with the existing `1e-5` reference. Treat near-zero modes as possible mid-gap phason modes and smooth/interpolate those samples where appropriate. Do not choose kappa by maximizing counts or submit the skip/full-window comparisons until a physically credible kappa range is established.
+**Historical note:** The mu=0-guided fixed-kappa comparisons described here have been completed. The active next test is the surface-mode mu-resolution comparison under revised Gate C below; keep kappa prescribed by the surface rather than tuning it to maximize counts.
 
 The following four commands ran full baseline scans at one rho and one kappa, using Delta = 0.02 and the `1.2e-4` physical-mu spacing cap. They are retained for reproducibility. Each creates a single-task Slurm array; the diagnostic launcher uses its 12-CPU, 100-GB, 15-minute default allocation.
 
@@ -210,7 +210,70 @@ runscripts/submit_diagnostic_array.sh config/diagnostics/array_spatial_x0_rho3_8
   --partition=test --account=phys030424
 ```
 
-These are five independent one-task arrays and may be submitted in parallel if queue capacity allows. Compare center and five-position counts, transition brackets and `topo_fraction` at each rho. Use the results to decide whether the rho = 4.0 spatial effect generalizes and whether to proceed with a five-position full-scan/skip comparison. Keep lower-Delta runs secondary until this rho profile is assessed.
+Step 2.10 result: all runs completed with no exclusions or fallbacks. At rho = 3.4, 3.6 and 3.8, five positions preserve all 101, 107 and 103 center-only transition brackets, respectively, and add exactly one gap (two transitions). Each added interval is a single coarse-grid sample with `topo_fraction = 0.6` (3/5 x0 positions). Its transition centers move from mu ≈ 5.20418/5.20442 to 5.48044/5.48056 to 5.75717/5.75729. Mixed-position classifications occur at 398/49,667, 273/52,139 and 218/54,611 samples (0.80%, 0.52% and 0.40%). Five-position scans take 37.6–43.2 s, about 1.6–1.7x the center-only time. The added high-mu island is systematic across rho but remains spatially mixed; see [FINDINGS.md](FINDINGS.md).
+
+### Step 2.11 — refine the intermediate-rho majority islands (deferred)
+
+Resolve each one-sample island from Step 2.10 with five x0 positions, the same kappa and a 2e-5 physical-mu spacing cap. These three local scans use ranges centered on the measured island and can be submitted independently:
+
+```bash
+runscripts/submit_diagnostic_array.sh config/diagnostics/array_spatial_refine_gap_rho3_4_5_positions.jl \
+  --partition=test --account=phys030424
+
+runscripts/submit_diagnostic_array.sh config/diagnostics/array_spatial_refine_gap_rho3_6_5_positions.jl \
+  --partition=test --account=phys030424
+
+runscripts/submit_diagnostic_array.sh config/diagnostics/array_spatial_refine_gap_rho3_8_5_positions.jl \
+  --partition=test --account=phys030424
+```
+
+These scans would check whether each interval persists over multiple fine-grid samples, its transition width, and whether support remains 3/5. The corresponding rho = 4.0 refinement already finds a narrow interval with 3/5 support. This is a secondary spatial-characterization question and does not resolve the main count-dropoff or kappa-surface questions; defer these commands for now.
+
+## Revised diagnostic gates — fixed mu=0 kappa prescription
+
+The working assumption is that `kappa = 2*E_bulk_proxy(mu=0)/N` is the lower-bound prescription at each `(rho, Delta)`. Kappa can move signature zero crossings in mu and move gap-onset locations in rho-Delta; those shifts are expected consequences of the prescription, not by themselves evidence of a search error. Future convergence comparisons should hold the prescribed kappa fixed and vary the search resolution/settings. Do not select kappa by maximizing counts or by requiring transition positions to coincide across different kappas.
+
+### Gate A — quality-check the full base-mesh kappa surface
+
+The 671-point mu=0 grid for the configured base mesh is complete. Its raw data are [`samples.csv`](../../local_machine/results/kappa_bound_mu0_2026-12-09-14-05-50/samples.csv), with method/grid details in [`metadata.txt`](../../local_machine/results/kappa_bound_mu0_2026-12-09-14-05-50/metadata.txt). Fourteen exact overlaps with the earlier pilot reproduce identically. However, 91 points have `positive_2 < 1e-10`, all at Delta >= 0.074679; preserve these as flagged mid-gap/near-zero samples and do not pass their raw near-zero kappa values to the search.
+
+An exact Delta = 0.02 slice across all 61 rho anchors is also complete: [`samples.csv`](../../local_machine/results/kappa_bound_mu0_2026-12-09-15-11-49/samples.csv) and [`metadata.txt`](../../local_machine/results/kappa_bound_mu0_2026-12-09-15-11-49/metadata.txt). All second-positive values are nonzero above `1e-10`, and the seven prior overlapping samples reproduce to floating-point precision. The combined runtime surface is [`kappa_mu0_surface_N500.csv`](data/kappa_mu0_surface_N500.csv); it retains the raw flags and uses `positive_3` at the 91 near-zero cells. Its local log-Delta interpolation was checked against withheld direct samples. The full grid script is [`kappa_bound_mu0_grid.jl`](../../local_machine/kappa_bound_mu0_grid.jl).
+
+### Gate B — provide per-`(rho, Delta)` kappa to the search
+
+The runner now supports `:fixed`, `:two_delta_over_N`, and `:mu0_surface`. The surface lookup uses both rho and Delta, is cached for each run, records the selected value in point and slice outputs, and errors outside its calibrated domain. Keep one selected kappa per evaluated parameter point; the classifier aggregates entries passed together in a `kappas` vector.
+
+### Gate C — establish mu-grid convergence at fixed kappa
+
+**Next HPC test: surface-mode resolution parity at Delta = 0.02.** These configs run full baseline scans with `skip_trivial_interiors=false` at rho = 3.4, 3.8 and 4.0. Delta = 0.02 is an exact surface slice, so this first test avoids Delta interpolation and verifies the new lookup against the already-used fixed-kappa values. The two arrays differ only in the physical-mu spacing cap:
+
+| rho | Surface kappa at Delta = 0.02 |
+| ---: | ---: |
+| 3.4 | `5.307055427e-6` |
+| 3.8 | `3.065521930e-6` |
+| 4.0 | `2.361629269e-6` |
+
+Submit both arrays from the boundary-search directory:
+
+```bash
+runscripts/submit_diagnostic_array.sh config/diagnostics/array_mu0_surface_mu_1_2e-4.jl \
+  --partition=test --account=phys030424
+
+runscripts/submit_diagnostic_array.sh config/diagnostics/array_mu0_surface_mu_6e-5.jl \
+  --partition=test --account=phys030424
+```
+
+The submitter derives `--array=1-3` from each config. Each task uses 12 evaluation workers, verbose output and the diagnostic launcher's 15-minute default; no manual array preparation is needed. Verify first that each task records the surface kappa in `kappa_values` and that the `1.2e-4` results reproduce any existing fixed-kappa reference at the same rho. Then compare `gap_count` and the physical-mu transition brackets against `6e-5`. Matching counts alone are insufficient: require bracket overlap and inspect any unmatched transitions. If a count or transition changes, run `3e-5` only at the affected rho before accepting a converged count.
+
+Once this exact-slice check is stable, repeat the comparison at the lowest target Delta (`0.001`) using the same two caps and the surface mode. That tests the lower-Delta edge without conflating kappa selection with interpolation; only after those checks should Gate D refine the rho-Delta onset mesh. Do not turn trivial-interior skipping back on during either reference comparison.
+
+### Gate D — establish rho-Delta mesh convergence at fixed kappa
+
+With mu resolution fixed at the converged setting, refine rho/Delta sampling and onset tolerances around the high-rho count-loss frontier. Keep the single-gap-count criterion enabled. If the count decrease persists after both Gates C and D at the prescribed kappa, record it as the outcome under the accepted physical assumptions rather than introducing further kappa tuning.
+
+### Gate E — optimize search behavior
+
+After establishing the full-scan reference, test x0 sampling and then `skip_trivial_interiors` against otherwise identical runs. Require matching converged counts and transitions. Only after these gates should the broader full-window rerun and gradient-predictive efficiency work proceed.
 
 ## 3. Measure whether trivial-interior skipping helps
 

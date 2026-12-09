@@ -16,7 +16,7 @@ cfg = diagnostic_config("lower_delta_continuation",
         :boundary_padding_min => 0.01,
         :boundary_padding_max => 0.03,
         :audit_points_per_interval => 5,
-        :kappa_mode => :user_defined,
+        :kappa_mode => :fixed,
         :kappas => [1e-5],
         :storage_mode => :compact,
     ))

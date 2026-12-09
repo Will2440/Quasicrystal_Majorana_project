@@ -26,7 +26,7 @@ merge!(cfg, Dict{Symbol,Any}(
     :u_baseline_points => 1_000_001,
     :u_baseline_scale_factor => 2.5,
     :Delta_onset_tol => 0.001,
-    :kappa_mode => :delta_over_L, # :user_defined, :delta_over_L
+    :kappa_mode => :two_delta_over_N, # :fixed, :two_delta_over_N
     :kappas => [1e-5],
 ))
 
