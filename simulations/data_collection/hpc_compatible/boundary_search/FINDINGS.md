@@ -345,7 +345,7 @@ Equal counts do not guarantee the transition set is resolved. At rho = 3.70 the 
 
 #### Count-drop mu refinement at `1.875e-6` — complete
 
-The six-task array completed at the same exact Delta = 0.001 nodes and surface kappas. All 290 transition brackets converged, with maximum physical-mu width `4.69e-7`; there were no predictions, exclusions, or fallbacks. Task wall times were 878–925 seconds (mean 908 seconds), so a further halving is estimated at roughly 30 minutes per task.
+The six-task array completed at the same exact Delta = 0.001 nodes and surface kappas. All 290 transition brackets converged, with maximum physical-mu width `4.69e-7`; there were no predictions, exclusions, or fallbacks. Task wall times were 878–925 seconds (mean 908 seconds).
 
 | rho | `7.5e-6`: gaps / transitions | `3.75e-6`: gaps / transitions | `1.875e-6`: gaps / transitions |
 | ---: | ---: | ---: | ---: |
@@ -358,7 +358,24 @@ The six-task array completed at the same exact Delta = 0.001 nodes and surface k
 
 At rho = 3.70, the `1.875e-6` scan contains both narrow intervals that the coarser grids found separately: the pair near `mu = 0.00201914–0.00202383` and the pair near `mu = 3.81595089–3.81595417`. This raises its count to 23. The 3.65, 3.75, and 3.90 transition sets match exactly between the two finer grids; the 3.70 scan adds the high-mu pair relative to `3.75e-6`. Thus the original 7.5e-6 mesh missed several features, while the two finest scans agree at most sampled rho values.
 
-Two monotonicity checks remain. First, rho = 3.60→3.65 is still 24→23 even though both counts and transition sets are stable between `3.75e-6` and `1.875e-6`. Second, rho = 3.75 has 24 gaps at `1.875e-6`, while rho = 3.80 has 23 at `3.75e-6`; these are not yet a same-resolution comparison. The next batch should scan rho = 3.80 at `1.875e-6` and refine rho = 3.60, 3.65, and 3.70 at `9.375e-7`. If the 3.60→3.65 decrease persists with stable transition sets, mu resolution becomes less likely as the cause; investigate other fixed-prescription numerical or spatial-sampling effects without changing kappa.
+#### Follow-up refinements — complete, except rho = 3.8 at `9.375e-7`
+
+The three remaining-decrease rho values were halved once more, and rho = 3.8 was measured at the same `1.875e-6` cap as rho = 3.75:
+
+| rho | `1.875e-6`: gaps / transitions | `9.375e-7`: gaps / transitions |
+| ---: | ---: | ---: |
+| 3.60 | 24 / 50 | 24 / 50 |
+| 3.65 | 23 / 48 | 23 / 48 |
+| 3.70 | 23 / 48 | 23 / 48 |
+| 3.80 | 24 / 50 | pending |
+
+At rho = 3.60, 3.65, and 3.70, the sorted transition centers match between the two caps to within `4.14e-7`; all brackets converged, with maximum physical-mu width `4.69e-7`. The 9.375e-7 tasks took 38.2–40.6 minutes each, within the test partition's one-hour task limit. The rho = 3.80 task at 1.875e-6 took 15.9 minutes and returned 24 gaps / 50 transitions. This makes the same-cap rho = 3.75→3.80 count comparison non-decreasing: 24→24.
+
+However, the rho = 3.80 scan found a new topological island near `mu = 0.00184195–0.00184383`, about `1.875e-6` wide—approximately one baseline-spacing cap. It raises the count from 23 at `7.5e-6` to 24 at `1.875e-6`; because its width is at the sampling scale, it is not yet a verified feature and needs a `9.375e-7` check.
+
+The rho = 3.60→3.65 decrease remains 24→23 at both `1.875e-6` and `9.375e-7`, while their transition sets are stable to within the refinement-bracket scale. Further blanket mu halving at those two rho values is therefore not the next useful test. The next diagnostic compares three spatial positions at rho = 3.60 and 3.65, keeping the surface-kappa policy and `1.875e-6` cap, to check whether the center-only `x0_count=1` classification drives the remaining decrease. This is diagnostic only; it does not change the reference setting.
+
+Until the rho = 3.80 island is confirmed and the 3.60→3.65 decrease is explained or explicitly resolved, defer the full rho-Delta sweep, the 0.025 rho midpoint mesh, and the Delta-mesh comparison. Do not tune kappa to force monotonic counts.
 
 ### Gate E — tune other algorithm settings
 
@@ -380,4 +397,6 @@ Only after the full-scan count is stable, compare spatial-position conventions a
 - Gate D low-Delta rho mesh: [`runs/diag_gate_d/gate_d_rho_mesh_low_delta_array_26-12-09-16-44-33_20749168/`](runs/diag_gate_d/gate_d_rho_mesh_low_delta_array_26-12-09-16-44-33_20749168/)
 - Gate D count-drop mu refinement: [`runs/diag_gate_d/gate_d_count_drop_mu_refine_array_26-12-09-17-11-25_20750169/`](runs/diag_gate_d/gate_d_count_drop_mu_refine_array_26-12-09-17-11-25_20750169/)
 - Gate D `1.875e-6` mu refinement: [`runs/diag_gate_d/gate_d_count_drop_mu_refine_1_875e-6_array_26-12-09-17-32-34_20751142/`](runs/diag_gate_d/gate_d_count_drop_mu_refine_1_875e-6_array_26-12-09-17-32-34_20751142/)
+- Gate D `9.375e-7` remaining-drop refinement: [`runs/diag_gate_d/gate_d_remaining_drop_mu_refine_9_375e-7_array_26-12-09-18-09-43_20753258/`](runs/diag_gate_d/gate_d_remaining_drop_mu_refine_9_375e-7_array_26-12-09-18-09-43_20753258/)
+- Gate D rho = 3.8 `1.875e-6` refinement: [`runs/diag_gate_d/gate_d_rho3_8_mu_refine_1_875e-6_array_26-12-09-18-09-45_20753261/`](runs/diag_gate_d/gate_d_rho3_8_mu_refine_1_875e-6_array_26-12-09-18-09-45_20753261/)
 - Staged configs, submission commands, and resource guidance: [`RUN_PLAN.md`](RUN_PLAN.md)
