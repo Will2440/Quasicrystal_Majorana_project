@@ -262,6 +262,22 @@ The targeted rho = 4.0 scan covered `mu = 6.0144–6.0155` with 501 baseline poi
 
 At Delta = 0.02, the rho 3.8 to 4.0 count drop is absent at both `6e-5` and `3e-5`, and the apparently single-sample rho = 4.0 island is a real finite-width feature. Continue Gate C at the lower target Delta (`0.001`), retaining the surface kappa and full scans.
 
+### Gate C follow-up — mu-resolution at Delta = 0.001
+
+The low-Delta arrays sampled exact calibrated surface nodes, with full scans and trivial-interior skipping disabled. The prescribed kappa was identical between the two spacings at each rho:
+
+| rho | kappa | 6e-5: gaps / transitions | 3e-5: gaps / transitions | 6e-5 brackets matched |
+| ---: | ---: | ---: | ---: | ---: |
+| 3.4 | `8.539241265e-7` | 17 / 36 | 19 / 40 | 32 / 36 |
+| 3.8 | `4.848009342e-7` | 7 / 16 | 15 / 32 | 16 / 16 |
+| 4.0 | `3.708997189e-7` | 3 / 8 | 15 / 32 | 8 / 8 |
+
+All scans had zero predictions and exclusions. Runtime was 33–35 seconds at `6e-5` and 50–59 seconds at `3e-5`. Counts are not converged: halving the cap adds 2, 8, and 12 gaps, respectively. All coarse boundaries at rho = 3.8 and 4.0 persist, but the finer scans add 8 and 12 single-baseline-sample topological islands. At rho = 3.4, four such islands appear while two coarse features near `mu = 3.295` and `4.667` disappear, producing a net increase of two gaps.
+
+The `converged` flag in these transition tables is not evidence that these narrow features are resolved. Every transition has `refinement_iters=0`; the default `transition_u_tol=1e-4` is looser than the baseline grid spacing in normalized `u`, and bracket widths are exactly one physical-mu grid cell (`3e-5` or `6e-5`). The newly detected single-cell islands therefore remain tentative. The low-Delta data strongly support mu under-resolution as a cause of the apparent high-rho count drop, but clean gap counts still require another refinement.
+
+**Next:** run full scans at `1.5e-5` for rho = 3.4, 3.8 and 4.0. Set `transition_u_tol=1e-7` so each detected boundary is actually bisected; keep the exact surface kappa and skip disabled. If counts or one-cell features still change, refine again only where needed.
+
 ### Gate D — test rho-Delta sampling at fixed prescribed kappa
 
 After mu sampling is converged, refine rho/Delta spacing and onset tolerances around the high-rho count-loss frontier, retaining the single-gap-count change criterion. Compare onset brackets and counts between coarse and refined parameter meshes. If the count decrease survives both mu and rho-Delta refinement at the prescribed kappa, accept it as the result under the current physical assumptions rather than tuning kappa to erase it.

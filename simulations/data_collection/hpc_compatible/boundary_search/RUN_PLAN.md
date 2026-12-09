@@ -255,21 +255,22 @@ The runner now supports `:fixed`, `:two_delta_over_N`, and `:mu0_surface`. The s
 
 Every coarse transition bracket persists at the finer cap. The finer scans add one transition pair at rho = 3.4 and two at rho = 4.0, each enclosing only one grid sample; do not treat these as resolved features. Rho = 3.8 is stable. The apparent count decline from 3.8 to 4.0 disappears at `6e-5`, but refine the two affected rho values once more before accepting convergence. Archived fixed-kappa summaries at rho = 3.4 and 4.0 are each one count higher than the bounded-interior count recomputed from their stored labels; the stored labels and transition brackets themselves match exactly.
 
-**Completed refinement:** the `3e-5` full scans at rho = 3.4 and 4.0 reproduce the `6e-5` counts and all same-orientation transition brackets (99/99 and 107/107 overlaps). No points were predicted or excluded. The rho = 3.4 trivial-phase interval now has three adjacent samples, and the first rho = 4.0 topological island has two. Both are supported at this resolution. The second rho = 4.0 island near `mu = 6.014978` still consists of one topological sample, with its transition brackets meeting at that sample; its width remains unresolved.
+**Completed refinement:** the `3e-5` full scans at rho = 3.4 and 4.0 reproduce the `6e-5` counts and all same-orientation transition brackets (99/99 and 107/107 overlaps). No points were predicted or excluded. The rho = 3.4 trivial-phase interval now has three adjacent samples, and the first rho = 4.0 topological island has two. Both are supported at this resolution. The second rho = 4.0 island near `mu = 6.014978` is confirmed as a finite-width feature by the targeted local scan below.
 
 **Completed local refinement:** the targeted rho = 4.0 scan at `mu ~= 6.0144–6.0155` found two converged transitions at `6.0149511516` and `6.0149786516`, with disjoint brackets only `3.4375e-8` wide. The finite topological island between them is about `2.75e-5` wide and contains 13 baseline samples at the local `~2.2e-6` spacing. The cropped scan's `gap_count=0` is not a full-window gap count and does not contradict the island: its bounded-gap counter omits an interval that reaches the scan's upper endpoint. The task evaluated 513 points total and took 12.15 seconds.
 
-**Next HPC test:** establish mu convergence at the lower target Delta (`0.001`), still using exact surface kappa, full scans and `skip_trivial_interiors=false`. Two arrays compare physical-mu caps `6e-5` and `3e-5` at rho = 3.4, 3.8 and 4.0. Submit both from the boundary-search directory:
+**Completed lower-Delta comparison:** at Delta = 0.001, the `6e-5` and `3e-5` arrays ran full scans at rho = 3.4, 3.8 and 4.0 with exact surface kappas. Counts changed from 17/7/3 to 19/15/15 gaps as rho increases; the finer scans add 2/8/12 gaps. The rho = 3.8 and 4.0 coarse transition brackets all persist, but the additional fine-grid topological islands are each one baseline sample wide. At rho = 3.4, two coarse features disappear and four new one-sample islands appear. Thus the apparent high-rho drop is strongly resolution-sensitive, but counts are not yet converged.
+
+The transition tables mark every edge `converged=true`, but each has `refinement_iters=0`: the default `transition_u_tol=1e-4` is too loose to refine a grid cell at these spacings. Do not treat the one-cell islands or counts as settled.
+
+**Next HPC test:** halve the physical-mu cap again to `1.5e-5` at all three rho values and tighten transition refinement to `1e-7`. Keep full scans, exact surface kappa and `skip_trivial_interiors=false`:
 
 ```bash
-runscripts/submit_diagnostic_array.sh config/diagnostics/array_mu0_surface_low_delta_mu_6e-5.jl \
-  --partition=test --account=phys030424
-
-runscripts/submit_diagnostic_array.sh config/diagnostics/array_mu0_surface_low_delta_mu_3e-5.jl \
+runscripts/submit_diagnostic_array.sh config/diagnostics/array_mu0_surface_low_delta_mu_1_5e-5.jl \
   --partition=test --account=phys030424
 ```
 
-Each array has three tasks. Compare counts and same-orientation transition brackets between resolutions; the exact Delta slice avoids interpolation. Once this lower-Delta check is understood, proceed to Gate D's rho-Delta mesh refinement.
+This is a three-task array. Compare counts, phase labels around each new feature, and same-orientation transition brackets against `3e-5`. If features remain one cell wide or counts change again, refine only affected windows after this full scan. Proceed to Gate D's rho-Delta mesh refinement only when the representative low-Delta counts are stable.
 
 ### Gate D — establish rho-Delta mesh convergence at fixed kappa
 
