@@ -4,8 +4,8 @@
 #SBATCH --error=logs/boundary_diagnostic_%A_%a.err
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=12
-#SBATCH --time=00:30:00
-#SBATCH --mem=50G
+#SBATCH --time=00:15:00
+#SBATCH --mem=100G
 
 set -euo pipefail
 
