@@ -28,6 +28,10 @@ function diagnostic_config(run_name::AbstractString, overrides::Dict{Symbol,Any}
 end
 
 function run_diagnostic_rho_array(cfg::Dict{Symbol,Any}, fixed_values)
+    if get(ENV, "BOUNDARY_ARRAY_COUNT_ONLY", "") == "1"
+        println("BOUNDARY_ARRAY_TASK_COUNT=", length(fixed_values))
+        return cfg
+    end
     task_id = parse(Int, ENV["SLURM_ARRAY_TASK_ID"])
     array_id = ENV["SLURM_ARRAY_JOB_ID"]
     return configure_array_task(cfg, :rho, fixed_values, task_id, array_id)
