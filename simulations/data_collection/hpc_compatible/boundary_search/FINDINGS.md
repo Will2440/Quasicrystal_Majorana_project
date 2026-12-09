@@ -250,7 +250,17 @@ Every coarse transition bracket overlaps a fine bracket with the same orientatio
 
 The apparent count decrease from rho = 3.8 to 4.0 at `1.2e-4` disappears at `6e-5` (both report 53 gaps). This is encouraging for the original dropoff concern, but the new one-sample features at rho = 3.4 and 4.0 mean Gate C has not converged. The `1.2e-4` surface-mode phase labels at rho = 3.4 and 4.0 are identical point-for-point to the archived fixed-kappa scans. The archived summaries reported one extra gap at each point; recomputing the current bounded-interior definition from those same labels yields 48 and 51, respectively, because the upper search endpoint is in the trailing trivial phase and is not a bounded gap. Use the Gate C counts consistently for subsequent comparisons.
 
-**Next:** run the full scan at `3e-5` only at rho = 3.4 and 4.0. If either feature remains one grid point wide, refine locally around it again rather than declaring it resolved. Rho = 3.8 needs no further mu refinement at this Delta unless the lower-Delta test behaves differently.
+The `3e-5` full scans are complete at rho = 3.4 and 4.0. Both reproduce their `6e-5` counts and transitions (49 gaps / 99 transitions and 53 / 107, respectively); all 99 and 107 same-orientation transition brackets overlap between resolutions. No baseline points were predicted or excluded. The scans used 198,664 and 228,330 baseline points and took 52.7 and 56.5 seconds, respectively.
+
+The narrower features separate into two cases:
+
+- At rho = 3.4, the trivial-phase interval near `mu = 5.015` now contains three adjacent baseline samples (`5.015028`, `5.015058`, `5.015088`). Its transition centers are `5.015013` and `5.015103`; the feature is supported at both resolutions.
+- At rho = 4.0, the topological island near `mu = 3.8759` contains two adjacent samples (`3.875896`, `3.875926`). Its transition centers, `3.875881` and `3.875941`, are separated beyond their brackets, confirming a narrow but nonzero interval.
+- The other rho = 4.0 topological sample at `mu = 6.014978` remains isolated: its transition centers (`6.014963`, `6.014993`) have brackets that meet at that single sample. Its width is not resolved, even though its transition brackets overlap the `6e-5` brackets.
+
+Thus, the rho 3.8 to 4.0 count drop does not appear at either fine resolution. Counts and broad transition structure are stable through `3e-5`; only the ultra-narrow rho = 4.0 feature needs targeted follow-up. Do not spend another full-window scan on it.
+
+**Next:** run a local rho = 4.0 scan around `mu = 6.01498`, using `mu_baseline_spacing_max=3e-6` and `transition_u_tol=1e-8`. This should decide whether the single-sample island has finite width. Then continue Gate C at the lower target Delta (`0.001`), retaining the surface kappa and full-scan reference.
 
 ### Gate D — test rho-Delta sampling at fixed prescribed kappa
 
