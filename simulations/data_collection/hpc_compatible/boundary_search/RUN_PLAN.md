@@ -245,27 +245,26 @@ The runner now supports `:fixed`, `:two_delta_over_N`, and `:mu0_surface`. The s
 
 ### Gate C — establish mu-grid convergence at fixed kappa
 
-**Next HPC test: surface-mode resolution parity at Delta = 0.02.** These configs run full baseline scans with `skip_trivial_interiors=false` at rho = 3.4, 3.8 and 4.0. Delta = 0.02 is an exact surface slice, so this first test avoids Delta interpolation and verifies the new lookup against the already-used fixed-kappa values. The two arrays differ only in the physical-mu spacing cap:
+**Completed exact-slice test:** the surface-mode arrays ran full baseline scans with `skip_trivial_interiors=false` at Delta = 0.02 and rho = 3.4, 3.8 and 4.0. This exact surface slice avoided Delta interpolation. All six tasks completed:
 
-| rho | Surface kappa at Delta = 0.02 |
-| ---: | ---: |
-| 3.4 | `5.307055427e-6` |
-| 3.8 | `3.065521930e-6` |
-| 4.0 | `2.361629269e-6` |
+| rho | kappa | 1.2e-4 gaps / transitions | 6e-5 gaps / transitions | coarse brackets matched |
+| ---: | ---: | ---: | ---: | ---: |
+| 3.4 | `5.307055427e-6` | 48 / 97 | 49 / 99 | 97 / 97 |
+| 3.8 | `3.065521930e-6` | 53 / 107 | 53 / 107 | 107 / 107 |
+| 4.0 | `2.361629269e-6` | 51 / 103 | 53 / 107 | 103 / 103 |
 
-Submit both arrays from the boundary-search directory:
+Every coarse transition bracket persists at the finer cap. The finer scans add one transition pair at rho = 3.4 and two at rho = 4.0, each enclosing only one grid sample; do not treat these as resolved features. Rho = 3.8 is stable. The apparent count decline from 3.8 to 4.0 disappears at `6e-5`, but refine the two affected rho values once more before accepting convergence. Archived fixed-kappa summaries at rho = 3.4 and 4.0 are each one count higher than the bounded-interior count recomputed from their stored labels; the stored labels and transition brackets themselves match exactly.
+
+**Next HPC test:** halve the physical-mu cap to `3e-5` at only rho = 3.4 and 4.0. The config still runs full baseline scans, uses the exact Delta = 0.02 surface values, and leaves skipping disabled:
 
 ```bash
-runscripts/submit_diagnostic_array.sh config/diagnostics/array_mu0_surface_mu_1_2e-4.jl \
-  --partition=test --account=phys030424
-
-runscripts/submit_diagnostic_array.sh config/diagnostics/array_mu0_surface_mu_6e-5.jl \
+runscripts/submit_diagnostic_array.sh config/diagnostics/array_mu0_surface_mu_3e-5.jl \
   --partition=test --account=phys030424
 ```
 
-The submitter derives `--array=1-3` from each config. Each task uses 12 evaluation workers, verbose output and the diagnostic launcher's 15-minute default; no manual array preparation is needed. Verify first that each task records the surface kappa in `kappa_values` and that the `1.2e-4` results reproduce any existing fixed-kappa reference at the same rho. Then compare `gap_count` and the physical-mu transition brackets against `6e-5`. Matching counts alone are insufficient: require bracket overlap and inspect any unmatched transitions. If a count or transition changes, run `3e-5` only at the affected rho before accepting a converged count.
+The helper will submit two tasks. Compare counts, transition orientations and bracket overlap with the `6e-5` scans. The isolated features should span multiple samples and yield stable brackets before they are accepted. If either remains one sample wide or disappears as the grid shifts, refine only a narrow mu window around it; do not increase the full-window baseline again by default.
 
-Once this exact-slice check is stable, repeat the comparison at the lowest target Delta (`0.001`) using the same two caps and the surface mode. That tests the lower-Delta edge without conflating kappa selection with interpolation; only after those checks should Gate D refine the rho-Delta onset mesh. Do not turn trivial-interior skipping back on during either reference comparison.
+After this exact-slice check is stable, repeat the comparison at the lowest target Delta (`0.001`) using the same two caps and surface mode. This tests the lower-Delta edge without conflating kappa selection with interpolation; only after those checks should Gate D refine the rho-Delta onset mesh. Keep trivial-interior skipping disabled for both reference comparisons.
 
 ### Gate D — establish rho-Delta mesh convergence at fixed kappa
 

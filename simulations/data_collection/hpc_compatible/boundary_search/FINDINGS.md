@@ -236,9 +236,21 @@ Calculate the mu = 0 proxy across the production rho-Delta mesh, retaining the r
 
 The search now supports `:fixed`, `:two_delta_over_N = 2*Delta/N`, and the parameter-aware `:mu0_surface` lookup. The surface receives both rho and Delta, records the selected kappa in every result, and fails explicitly outside its calibrated domain. Do not pass several kappa values together as a substitute: the current classifier aggregates those samples rather than treating them as alternative parameter settings.
 
-### Gate C — test mu-resolution convergence at fixed prescribed kappa
+### Gate C — first mu-resolution results at Delta = 0.02
 
-At representative high-rho points and the lowest target Delta, disable trivial-interior skipping and use the exact surface value throughout each comparison. Compare the current physical-mu spacing cap with successively finer spacing. Require the gap count and transition brackets to settle; if differences remain, refine locally around the affected mu intervals before increasing the full-window point count. This tests whether zero crossings are being missed without confusing that question with a kappa change.
+The `diag_gate_c` arrays ran full baseline scans at the exact Delta = 0.02 surface nodes, with `skip_trivial_interiors=false`, comparing physical-mu caps of `1.2e-4` and `6e-5`. All six tasks completed without exclusions; runtime was about 25 seconds at the coarser cap and 33–37 seconds at the finer cap. The logged `kappa_values` match the direct surface values:
+
+| rho | kappa | 1.2e-4: points, gaps / transitions | 6e-5: points, gaps / transitions | coarse transitions matched |
+| ---: | ---: | ---: | ---: | ---: |
+| 3.4 | `5.307055427e-6` | 49,667; 48 / 97 | 99,333; 49 / 99 | 97 / 97 |
+| 3.8 | `3.065521930e-6` | 54,611; 53 / 107 | 109,221; 53 / 107 | 107 / 107 |
+| 4.0 | `2.361629269e-6` | 57,084; 51 / 103 | 114,166; 53 / 107 | 103 / 103 |
+
+Every coarse transition bracket overlaps a fine bracket with the same orientation. The finer scans add one transition pair at rho = 3.4 and two pairs at rho = 4.0; rho = 3.8 is unchanged. The new rho = 3.4 pair encloses just one trivial-phase sample at `mu = 5.015062786`. The two rho = 4.0 pairs enclose one topological-phase sample each at `mu = 3.875908720` and `6.014951457`. Their transition pairs are separated by approximately one fine-grid step (`6e-5`), so these narrow features are not yet resolved and should not be treated as settled gaps/islands.
+
+The apparent count decrease from rho = 3.8 to 4.0 at `1.2e-4` disappears at `6e-5` (both report 53 gaps). This is encouraging for the original dropoff concern, but the new one-sample features at rho = 3.4 and 4.0 mean Gate C has not converged. The `1.2e-4` surface-mode phase labels at rho = 3.4 and 4.0 are identical point-for-point to the archived fixed-kappa scans. The archived summaries reported one extra gap at each point; recomputing the current bounded-interior definition from those same labels yields 48 and 51, respectively, because the upper search endpoint is in the trailing trivial phase and is not a bounded gap. Use the Gate C counts consistently for subsequent comparisons.
+
+**Next:** run the full scan at `3e-5` only at rho = 3.4 and 4.0. If either feature remains one grid point wide, refine locally around it again rather than declaring it resolved. Rho = 3.8 needs no further mu refinement at this Delta unless the lower-Delta test behaves differently.
 
 ### Gate D — test rho-Delta sampling at fixed prescribed kappa
 
