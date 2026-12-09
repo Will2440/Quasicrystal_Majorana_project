@@ -205,7 +205,7 @@ tbar = 1.5         # target t_1 value when preserve_symbol = :t1
 
 function get_user_options()
     return UserOptions(
-        true,    # calc_mp
+        false,    # calc_mp
         false,   # calc_loc_mp_scales
         false,   # calc_ipr
         false,   # calc_mbs_energy_gap
@@ -213,10 +213,10 @@ function get_user_options()
         false,    # calc_spec_func
         eta,     # spec_eta
         omega_range, # spec_omega_range
-        :hp,     # calc_precision: :hp, :np
+        :np,     # calc_precision: :hp, :np
         :none, # save_evecs: :all_np, :all_hp, :maj_np, :maj_hp, :none
-        :none, # save_evals: :all_np, :all_hp, :maj_np, :maj_hp, :half_np, :half_hp, :none
-        :N_loop, # solver_type: :generic, seq_scaled, :mu_loop, :N_loop, :restricted, :spec_loc, :spec_loc_optimised
+        :all_np, # save_evals: :all_np, :all_hp, :maj_np, :maj_hp, :half_np, :half_hp, :none
+        :generic, # solver_type: :generic, seq_scaled, :mu_loop, :N_loop, :restricted, :spec_loc, :spec_loc_optimised
         true,     # logging: print sweep progress, elapsed time, and ETA
         0         # logging_interval: 0 selects roughly 1% intervals
     )

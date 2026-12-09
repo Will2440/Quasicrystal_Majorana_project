@@ -53,9 +53,8 @@ function make_sweep_plot(group::AbstractDataFrame, setting; shared_ylims=nothing
     x_label = combined && setting.name != "chain_length" ? "" : setting.x_label
     y_label = combined && setting.name != "chain_length" ? "" :
               "5th-percentile floor, log10(MP + 1 + sigma)"
-    delta_ticks = sort(unique(Float64.(group.varied_value)))
-    x_ticks = setting.name == "Delta" ?
-        (delta_ticks, map(value -> @sprintf("%.3g", value), delta_ticks)) : :auto
+    varied_ticks = sort(unique(Float64.(group.varied_value)))
+    x_ticks = (varied_ticks, map(value -> @sprintf("%.3g", value), varied_ticks))
     plot_options = (
         xlabel=x_label,
         ylabel=y_label,
@@ -71,7 +70,8 @@ function make_sweep_plot(group::AbstractDataFrame, setting; shared_ylims=nothing
         legend=false,
         xscale=:identity,
         xticks=x_ticks,
-        ylims=isnothing(shared_ylims) ? :auto : shared_ylims,
+        yticks=-16:2:0,
+        ylims=isnothing(shared_ylims) ? (-16.5, 0.5) : shared_ylims,
         titlefontsize=combined ? 10 : 12,
         guidefontsize=combined ? 9 : 11,
         tickfontsize=combined ? 8 : 10,
@@ -100,10 +100,8 @@ function main()
         groups[setting.name] = group
     end
 
-    floor_min = minimum(df.noise_floor_log10)
-    floor_max = maximum(df.noise_floor_log10)
-    y_padding = max(0.04 * (floor_max - floor_min), 0.15)
-    shared_ylims = (floor_min - y_padding, floor_max + y_padding)
+    y_padding = 0.5
+    shared_ylims = (-16 - y_padding, 0.0 + y_padding)
     mkpath(output_dir)
 
     for setting in SWEEP_SETTINGS

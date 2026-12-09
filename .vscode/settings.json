@@ -1,3 +1,4 @@
 {
-    "julia.executablePath": "/Applications/Julia-1.11.app/Contents/Resources/julia/bin/julia"
+    "julia.executablePath": "/Applications/Julia-1.11.app/Contents/Resources/julia/bin/julia",
+    "julia.environmentPath": "/Users/Will/Documents/Quasicrystal_Majorana_project_clone/Quasicrystal_Majorana_project/simulations"
 }

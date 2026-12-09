@@ -344,14 +344,129 @@ function plot_mp_with_size_invariant(
     println("Per-mu trend diagnostics saved to: $diagnostics_filename")
     println("Phase assignment: positive robust slope = 0; negative robust slope = 1; zero/insufficient data = unclassified.")
     println("Direction agreement is the fraction of non-tied size pairs matching the Theil-Sen slope sign.")
-    return p, trends
+    return p, trends, size_rows
 end
 
 # plt_mp_vs_mu_multiline_L(df, joinpath(output_path, "mp_vs_mu_all_L_restricted.png"); restrict_Ns=true, max_N=1000)
 
-## combine dfs df_new and df_old filtering for unique N
-Ns_new = unique(df_new.N)
-df_old_filtered = filter(row -> !(row.N in Ns_new), df_old)
+function plot_mp_trend_sign_overviews(size_rows::DataFrame, trends::DataFrame, output_dir::String)
+    mkpath(output_dir)
+    L_values = sort(unique(Float64.(size_rows.N)))
+    mu_values = sort(unique(Float64.(size_rows.mu)))
+    phase_by_mu = Dict(Float64(row.mu) => row.phase for row in eachrow(trends))
+    y_limits = (-1.01, 0.01)
+
+    line_panels = map((1, 0)) do phase
+        title = phase == 1 ? "Negative MP-vs-L trend" : "Positive MP-vs-L trend"
+        panel = plot(
+            xlabel="System length L",
+            ylabel="Majorana polarization MP",
+            title=title,
+            xscale=:log10,
+            xlims=extrema(L_values),
+            ylims=y_limits,
+            framestyle=:box,
+            grid=true,
+            gridalpha=0.25,
+            legend=false,
+            size=(850, 600),
+        )
+        for mu in mu_values
+            mu_phase = get(phase_by_mu, mu, missing)
+            (ismissing(mu_phase) || mu_phase != phase) && continue
+            rows = sort(filter(row -> Float64(row.mu) == mu && isfinite(row.mp), size_rows), :N)
+            isempty(rows) && continue
+            plot!(panel, rows.N, rows.mp; color=phase == 1 ? :indianred : :seagreen,
+                  linewidth=0.8, linealpha=0.45, label="")
+        end
+        panel
+    end
+    line_figure = plot(line_panels...; layout=(1, 2), size=(1700, 620), dpi=180)
+    line_path = joinpath(output_dir, "mp_vs_L_by_trend_sign.svg")
+    savefig(line_figure, line_path)
+    println("Saved $line_path")
+
+    mp_by_mu_L = Dict(
+        (Float64(row.mu), Float64(row.N)) => Float64(row.mp)
+        for row in eachrow(size_rows) if isfinite(row.mp)
+    )
+    sign_grids = map((1, 0)) do phase
+        grid = fill(NaN, length(mu_values), length(L_values))
+        for (mu_index, mu) in enumerate(mu_values)
+            mu_phase = get(phase_by_mu, mu, missing)
+            (ismissing(mu_phase) || mu_phase != phase) && continue
+            for (L_index, L_value) in enumerate(L_values)
+                grid[mu_index, L_index] = get(mp_by_mu_L, (mu, L_value), NaN)
+            end
+        end
+        grid
+    end
+
+    surface_panels = map(((1, :indianred), (0, :seagreen))) do (phase, color)
+        title = phase == 1 ? "Negative MP-vs-L trend" : "Positive MP-vs-L trend"
+        panel = plot(
+            xlabel="System length L",
+            ylabel="Chemical potential mu",
+            zlabel="Majorana polarization MP",
+            title=title,
+            zlims=y_limits,
+            framestyle=:box,
+            legend=false,
+            colorbar=false,
+            background_color=:white,
+            size=(850, 650),
+        )
+        surface!(
+            panel,
+            L_values,
+            mu_values,
+            sign_grids[phase == 1 ? 1 : 2];
+            color=color,
+            linecolor=color,
+            linewidth=0.35,
+            fillalpha=0.75,
+            label="",
+        )
+        panel
+    end
+    surface_figure = plot(surface_panels...; layout=(1, 2), size=(1700, 700), dpi=180)
+    surface_path = joinpath(output_dir, "mp_L_mu_trend_sign_surfaces.svg")
+    savefig(surface_figure, surface_path)
+    println("Saved $surface_path")
+
+    tick_indices = unique(round.(Int, range(1, length(L_values); length=min(8, length(L_values)))))
+    heatmap_panels = map(((1, "Negative MP-vs-L trend"), (0, "Positive MP-vs-L trend"))) do (phase, title)
+        panel = heatmap(
+            1:length(L_values),
+            mu_values,
+            sign_grids[phase == 1 ? 1 : 2];
+            xlabel="System length L",
+            ylabel="Chemical potential mu",
+            title=title,
+            xticks=(tick_indices, string.(Int.(L_values[tick_indices]))),
+            clims=y_limits,
+            color=:viridis,
+            colorbar_title="MP",
+            nan_color=:white,
+            background_color_inside=:white,
+            framestyle=:box,
+            grid=false,
+            size=(850, 600),
+        )
+        panel
+    end
+    heatmap_figure = plot(heatmap_panels...; layout=(1, 2), size=(1700, 620), dpi=180)
+    heatmap_path = joinpath(output_dir, "mp_L_mu_trend_sign_heatmaps.svg")
+    savefig(heatmap_figure, heatmap_path)
+    println("Saved $heatmap_path")
+end
+
+## Prefer new rows per (N, mu), retaining older rows only where the new data is absent.
+new_N_mu = Set((Int(row.N), Float64(row.mu)) for row in eachrow(df_new))
+df_old_filtered = filter(
+    row -> !((Int(row.N), Float64(row.mu)) in new_N_mu),
+    df_old,
+)
 # combine gracefully if one df is missing columns the other one has
 df_combined = vcat(df_new, df_old_filtered; cols=:union)
 
@@ -363,10 +478,11 @@ plt_mp_vs_mu_multiline_L(df_combined, joinpath(output_path, "mp_vs_mu_all_L_all_
 
 invariant_plot_path = joinpath(output_path, "mp_vs_mu_N100_1000_theilsen_invariant.svg")
 invariant_diagnostics_path = joinpath(output_path, "mp_vs_mu_N100_1000_theilsen_diagnostics.csv")
-invariant_plot, invariant_trends = plot_mp_with_size_invariant(
+invariant_plot, invariant_trends, invariant_size_rows = plot_mp_with_size_invariant(
     df_combined,
     invariant_plot_path;
     min_N=100,
     max_N=1000,
     diagnostics_filename=invariant_diagnostics_path
 )
+plot_mp_trend_sign_overviews(invariant_size_rows, invariant_trends, output_path)

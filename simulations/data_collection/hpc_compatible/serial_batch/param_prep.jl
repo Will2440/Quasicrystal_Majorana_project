@@ -37,8 +37,9 @@ target_phason = 0.0  # only used if :target_phason
 phason_tolerance = 0.0001  # only used if :target_phason
 
 # Parameter ranges (full vectors; will be chunked per row)
-Ns      = sort(vcat(collect(2:1:21), [34, 55, 89, 144, 233, 377, 610, 987, 1597, 2584, 4181], collect(30:10:100), collect(150:50:500), collect(600:100:1500), collect(2000:500:5000))) #[5,10,50,100,500,1000,5000,10000]                       # Vector{Int} (not chunked)
-mus_all = collect(range(0.0, 3.0, 31)) #vcat(collect(range(0.6, 1.4, 401)), collect(range(1.8, 2.2, 201)))  # Vector{Float64}
+# some Fibonacci numbers: [34, 55, 89, 144, 233, 377, 610, 987, 1597, 2584, 4181],
+Ns      = [500] #sort(vcat(collect(2:1:21), [34, 55, 89, 144, 233, 377, 610, 987, 1597], collect(30:10:100), collect(150:50:500), collect(600:100:1500))) #, collect(2000:500:5000))) #[5,10,50,100,500,1000,5000,10000]                       # Vector{Int} (not chunked)
+mus_all = collect(range(0.0, 3.0, 1201)) #vcat(collect(range(0.6, 1.4, 401)), collect(range(1.8, 2.2, 201)))  # Vector{Float64}
 Deltas  = [0.05] #collect(logrange(0.01, 0.5, 10))[7:10] #collect(range(0.01, 0.1, 10)) #[0.01, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5]             # Vector{Float64}
 t1s     = [1.0]                  # Vector{Float64}
 t2s     = [1.5] #collect(range(1.0, 2.0, 10)) #[1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 2.0, 2.5, 3.0] #[1.5] #, 3.0, 3.5, 4.0, 4.5, 5.0]             # Vector{Float64}
@@ -73,7 +74,7 @@ target_number_of_rows = 200 # Target number of rows (jobs) to generate
 # Chunking parameters for each
 N_vals_per_row = length(Ns)
 N_split_mode = :contiguous
-mu_vals_per_row = 1 #length(mus_all) #4*length(mus_all) #(length(mus_all)÷4) + 1 # This can safely exceed the number of mu values per row when using :auto_mu mode
+mu_vals_per_row = length(mus_all) ÷ 50 #4*length(mus_all) #(length(mus_all)÷4) + 1 # This can safely exceed the number of mu values per row when using :auto_mu mode
 mu_split_mode = :contiguous  # :contiguous or :roundrobin
 delta_vals_per_row = length(Deltas) #÷ 2
 delta_split_mode = :contiguous

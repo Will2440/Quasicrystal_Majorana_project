@@ -63,7 +63,9 @@ Defaults are `--eta 0.001`, `--n-energy 4001`, `--workers 10`, `--dos-threshold 
 
 The staircase panel retains the original gap number and symmetry annotations. Each point also gets a horizontal bar showing the gap's latest measured transition-boundary width in μ, scaled by that gap's original birth-boundary normalization so it shares the normalized horizontal axis. The script exports `<stem>_gap_width_history.csv`, `<stem>_final_gap_widths.csv`, `<stem>_staircase_with_widths.csv`, and `<stem>_gap_width_vs_delta.png`; widths come from paired phase transitions and their trends across Delta, not from the broadened DOS.
 
-After processing all rho values, the script matches staircase gap rank `n` to accepted IDOS labels with `|q| = n`, retaining only the positive normalized-y half (`normalised_gap_rank > 0.5` and `idos_normalized > 0.5`) to avoid double-counting symmetric partners. It writes `gap_idos_vertical_discrepancy.csv` with both y coordinates, the absolute difference, and `log10(|Δy|)`, plus `gap_idos_log10_discrepancy.png`, a rho-connected line plot with one series for each matched `|rank| = |q|`. Smaller values mean smaller vertical disagreement. This runs in `--plot-only` mode using the cached IDOS and labels.
+After processing all rho values, the script matches staircase gap rank `n` to accepted IDOS labels with `|q| = n`, retaining only the positive normalized-y half (`normalised_gap_rank > 0.5` and `idos_normalized > 0.5`) to avoid double-counting symmetric partners. The default comparison target is ranks 1–10 (`--max-target-gap-rank`); `gap_idos_vertical_discrepancy.csv` records both y coordinates, their absolute difference, and `log10(|Δy|)`, while `gap_idos_log10_discrepancy.png` plots the matched discrepancies against rho. The plot title identifies the maximum included staircase gap rank used.
+
+The script also writes `gap_idos_log10_discrepancy_by_max_gap_rank/` with one rho plot for each maximum included gap rank 10, 20, …, 100 (up to `--max-included-gap-rank`). For each version, staircase ranks are recomputed using only gap indices up to that maximum; the title and filename identify the selected maximum. These comparisons run in `--discrepancy-only` mode using cached IDOS and labels, without diagonalizing Hamiltonians.
 
 ### Boundary-search array dataset
 
@@ -87,6 +89,14 @@ Axis values are `log` or `lin`; `n_slopes` is a positive integer and defaults to
 julia simulations/data_processing/boundary_processing/process_boundary_array.jl lin log log 5 --log-base 1/phi --log-input phi
 ```
 
+### Visualize geometric boundary scaling
+
+`plot_geometric_boundary_coordinates.py <dataset_directory>` writes coordinate-comparison plots and a transformed observation CSV to `<dataset_directory>/boundary_scaling_visualization/`. It compares linear and log-Delta views with two transforms motivated by the approximately linear boundaries, `Delta ~= g_n*(rho-rho_0)`: a log-log view where these boundaries are parallel and a phi-scaled ratio coordinate where geometric changes in slope become approximately unit vertical shifts. It also writes `_homogeneous` versions of the gap-count maps using the same nearest-rho, then nearest-Delta sample assignment as the Julia array plot, filling between measured samples only within each rho column's observed Delta range. The optional `phi_scaled_compressed_low_order_map.png` applies a documented display-only warp below the n=4–6 reference plateau to reduce the visually dominant one-gap region; use the unwarped plot for quantitative coordinate reading. The report in the output directory describes the transforms and their limitations.
+
+```bash
+python3 simulations/data_processing/boundary_processing/plot_geometric_boundary_coordinates.py <dataset_directory>
+```
+
 The legacy `--basis` option is retained as an alias for `--log-input`. Add `--harmonic-scale A` to overlay a second family with slopes $A/k$ for `k=1:n_slopes`; `A` is a finite numeric value and may be zero or negative. Both families share the same `n_slopes` range and can be displayed together. For example, this plots both the logarithmic family and harmonic lines with `A=2.5` and `k=1:5`:
 
 ```bash
@@ -94,6 +104,43 @@ julia simulations/data_processing/boundary_processing/process_boundary_array.jl 
 ```
 
 Omit `--harmonic-scale` to plot only the logarithmic family. To refresh the aggregate plots without slope overlays, run for example `julia simulations/data_processing/boundary_processing/process_boundary_array.jl lin lin log --no-lines --skip-run-plots`. Omit the dataset directory to use the configured batch. `--skip-run-plots` refreshes only the aggregate CSV and four aggregate SVG plots. The original plot remains `array_N_gaps_rho_Delta.svg`; the companion names are `array_N_gaps_rho_Delta_homogeneous.svg`, `array_N_gaps_rho_Delta_data_points.svg`, and `array_N_gaps_rho_Delta_gap_boundaries.svg`.
+
+To also save a polar map and a boundary-only polar plot, use `--type polar`. The latter, `array_N_gaps_rho_Delta_polar_gap_boundaries.svg`, shows only interfaces between neighboring `N_gaps` values that differ by one, with rho as radius and Delta linearly mapped to angle. For linear rho and Delta:
+
+```bash
+julia simulations/data_processing/boundary_processing/process_boundary_array.jl <dataset_directory> lin lin lin --type polar --skip-run-plots
+```
+
+`fit_gap_boundary_spirals.jl` compares each observed `n ↔ n+1` transition against golden-pitch logarithmic, free-pitch logarithmic, Archimedean, quadratic-radius, power-law spiral, and constant-radius models. It uses five-fold rho holdouts and AICc, writes an assessment report and per-transition polar overlays to `<dataset_directory>/boundary_spiral_fit_assessment/`, and chooses the maximum transition from the observed coverage break (rather than fitting fragmented high-count boundaries). Crossing points are Delta-bracket midpoints; skipped count jumps and unobserved rho intervals are not interpolated.
+
+```bash
+julia --project=simulations/data_collection/hpc_compatible/boundary_search \
+  simulations/data_processing/boundary_processing/fit_gap_boundary_spirals.jl <dataset_directory>
+```
+
+`analyze_cartesian_boundary_lines.py` (run after the Julia fit script; needs numpy/pandas/matplotlib) re-tracks the principal smooth boundary Δ_n(ρ) of each transition by continuity, fits straight lines Δ = c + gρ (equivalent to Archimedean spirals in the polar map), and analyses plateaus/steps of the slope g_n versus n. Output goes to `<dataset_directory>/boundary_cartesian_line_analysis/` (see its `report.md`).
+
+```bash
+python3 simulations/data_processing/boundary_processing/analyze_cartesian_boundary_lines.py <dataset_directory>
+```
+
+`analyze_gap_count_vs_delta.py` plots N_gaps against Delta with one line per rho, selects the decaying-branch data range, compares exponential, fixed-reciprocal (`n=A/Delta`), free-power and stretched forms per rho, and tests the rho-collapse and sawtooth link to the boundary-line analysis. Output goes to `<dataset_directory>/gap_count_vs_delta_analysis/` (see `report.md` and `reciprocal_fit_report.md`).
+
+```bash
+python3 simulations/data_processing/boundary_processing/analyze_gap_count_vs_delta.py <dataset_directory>
+```
+
+`analyze_rho_curve_shift.py` uses those survival-step CSVs to compare linear, logarithmic and curved shifts across rho, including higher-rho holdouts and shared-shape fits. It adds `rho_shift_*` tables and plots and `rho_curve_shift_report.md` to the same output directory. It requires numpy, pandas, matplotlib and scipy.
+
+```bash
+python3 simulations/data_processing/boundary_processing/analyze_rho_curve_shift.py <dataset_directory>
+```
+
+`analyze_linear_scale_exponential.py` fits the raw decaying-branch N_gaps(Delta) curves in linear count space to exponential and power-law forms, with contiguous-Delta cross-validation. See `linear_scale_exponential_report.md` in the analysis output directory.
+
+```bash
+python3 simulations/data_processing/boundary_processing/analyze_linear_scale_exponential.py <dataset_directory>
+```
 
 ### 1. `plot_phase_boundary.jl` — Single Phase Diagram
 

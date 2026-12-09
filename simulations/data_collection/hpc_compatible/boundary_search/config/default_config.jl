@@ -74,7 +74,7 @@ Dict{Symbol,Any}(
     :track_max_missed_slices => 1,
 
     :n_eval_workers => 24,
-    :progress_log_every_points => 100_000,
+    :progress_log_every_points => 500,
     :blas_threads => 1,
     :global_stop_file => joinpath(boundary_dir, "STOP_REQUESTED"),
     :run_root_pointer_file => joinpath(boundary_dir, "runs", "latest_run_root.txt"),

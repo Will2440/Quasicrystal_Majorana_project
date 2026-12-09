@@ -8,7 +8,7 @@ include(joinpath(@__DIR__, "slice_data.jl"))
 using .SliceBoundaryData
 
 function usage()
-    println("Usage: julia plot_delta_gap_plateaus.jl <array_dataset_directory> [--rho all|VALUE] [--max-gap-index N]")
+    println("Usage: julia plot_delta_gap_plateaus.jl <array_dataset_directory> [--rho all|VALUE] [--max-gap-index N] [--output-dir PATH]")
 end
 
 function parse_args(args)
@@ -20,6 +20,7 @@ function parse_args(args)
     dataset_dir = abspath(args[1])
     rho_selection = "all"
     max_gap_index = 20
+    output_dir = nothing
     index = 2
     while index <= length(args)
         argument = args[index]
@@ -48,12 +49,19 @@ function parse_args(args)
         elseif startswith(argument, "--max-gap-index=")
             max_gap_index = something(tryparse(Int, split(argument, "="; limit=2)[2]), 0)
             max_gap_index > 0 || error("--max-gap-index requires a positive integer")
+        elseif argument == "--output-dir"
+            index += 1
+            index <= length(args) || error("--output-dir requires a path")
+            output_dir = abspath(args[index])
+        elseif startswith(argument, "--output-dir=")
+            output_dir = abspath(split(argument, "="; limit=2)[2])
         else
             error("Unknown option: $argument")
         end
         index += 1
     end
-    return dataset_dir, rho_selection, max_gap_index
+    output_dir === nothing && (output_dir = joinpath(dataset_dir, "staircase"))
+    return dataset_dir, rho_selection, max_gap_index, output_dir
 end
 
 function load_delta_tasks(dataset_dir::AbstractString)
@@ -261,10 +269,9 @@ function process_task(task, rho_index::Int, output_dir::AbstractString, max_gap_
 end
 
 function main(args=ARGS)
-    dataset_dir, rho_selection, max_gap_index = parse_args(args)
+    dataset_dir, rho_selection, max_gap_index, output_dir = parse_args(args)
     tasks = load_delta_tasks(dataset_dir)
     selected = select_delta_tasks(tasks, rho_selection)
-    output_dir = joinpath(dataset_dir, "staircase")
     mkpath(output_dir)
     saved = 0
     for (rho_index, task) in selected

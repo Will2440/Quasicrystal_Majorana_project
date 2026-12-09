@@ -15,18 +15,20 @@ include(joinpath(BOUNDARY_SEARCH_DIR, "core", "sequences.jl"))
 using .DynamicPhysics
 using .DynamicSequences
 
-const DEFAULT_DATASET_DIR = "/Volumes/External Drive/Quasicrystal_Majorana_Project/old/INCOMPLETE_boundary_search_array_26-11-29-18-40-32_20504685"
+const DEFAULT_DATASET_DIR = "/Volumes/External Drive/Quasicrystal_Majorana_Project/boundary_search_data/old/INCOMPLETE_boundary_search_array_26-11-29-18-40-32_20504685"
 const DEFAULT_SEQUENCE_FILE = normpath(joinpath(
     @__DIR__, "..", "..", "data_collection", "auxilliary", "local_mp_seq_sets",
     "slopes_N10000_literal_0.61803_phason_0.61803-1-0.61803_mapto(2, 1).bson"))
 const GOLDEN_RATIO_CONJUGATE = 2 / (1 + sqrt(5))
 const MAX_WORKERS = 10
+const DEFAULT_MAX_TARGET_GAP_RANK = 10
 
 function usage()
     println("Usage: julia --threads 10 --project=<boundary_search_dir> plot_rho_staircase_idos.jl [dataset_directory] [options]")
-    println("Options: --output-dir PATH --sequence-file PATH --rho all|VALUE --eta VALUE --plot-only")
+    println("Options: --output-dir PATH --staircase-dir PATH --sequence-file PATH --rho all|VALUE --eta VALUE --plot-only --discrepancy-only")
     println("         --n-energy N --workers N --dos-threshold VALUE --min-gap-width ENERGY")
-    println("         --p-max N --q-max N --tie-tolerance VALUE")
+    println("         --p-max N --q-max N --tie-tolerance VALUE --max-included-gap-rank N --max-target-gap-rank N")
+    println("--max-included-gap-rank sets the cutoff sweep maximum; --max-target-gap-rank sets compared |q| ranks.")
     println("Defaults: rho=all available staircase files, N=1000, t1=1, Delta=0, mu=0, eta=0.001, DOS threshold=0.02")
 end
 
@@ -39,6 +41,7 @@ end
 function parse_args(args)
     dataset_dir = DEFAULT_DATASET_DIR
     output_dir = nothing
+    staircase_dir = nothing
     sequence_file = DEFAULT_SEQUENCE_FILE
     rho_selection = "all"
     eta = 0.001
@@ -48,8 +51,11 @@ function parse_args(args)
     min_gap_width = 0.02
     p_max = 20
     q_max = 20
+    max_included_gap_rank = 100
+    max_target_gap_rank = DEFAULT_MAX_TARGET_GAP_RANK
     tie_tolerance = nothing
     plot_only = false
+    discrepancy_only = false
     positional = String[]
     index = 1
     while index <= length(args)
@@ -59,6 +65,8 @@ function parse_args(args)
             exit(0)
         elseif arg == "--plot-only"
             plot_only = true
+        elseif arg == "--discrepancy-only"
+            discrepancy_only = true
         elseif startswith(arg, "--")
             option, inline_value = if occursin("=", arg)
                 parts = split(arg, "="; limit=2)
@@ -70,6 +78,8 @@ function parse_args(args)
             end
             if option == "--output-dir"
                 output_dir = abspath(inline_value)
+            elseif option == "--staircase-dir"
+                staircase_dir = abspath(inline_value)
             elseif option == "--sequence-file"
                 sequence_file = abspath(inline_value)
             elseif option == "--rho"
@@ -90,6 +100,10 @@ function parse_args(args)
                 p_max = something(tryparse(Int, inline_value), 0)
             elseif option == "--q-max"
                 q_max = something(tryparse(Int, inline_value), 0)
+            elseif option == "--max-included-gap-rank"
+                max_included_gap_rank = something(tryparse(Int, inline_value), 0)
+            elseif option == "--max-target-gap-rank"
+                max_target_gap_rank = something(tryparse(Int, inline_value), 0)
             elseif option == "--tie-tolerance"
                 tie_tolerance = parse_finite_float(inline_value, option)
             else
@@ -103,15 +117,22 @@ function parse_args(args)
     length(positional) <= 1 || error("Provide at most one dataset directory")
     isempty(positional) || (dataset_dir = abspath(first(positional)))
     output_dir === nothing && (output_dir = joinpath(dataset_dir, "staircase", "idos_comparison"))
+    staircase_dir === nothing && (staircase_dir = joinpath(dataset_dir, "staircase", "gap_centres"))
     eta > 0 || error("--eta must be positive")
     n_energy >= 2 || error("--n-energy must be at least 2")
     1 <= workers <= MAX_WORKERS || error("--workers must be between 1 and $MAX_WORKERS")
     dos_threshold > 0 || error("--dos-threshold must be positive")
     min_gap_width > 0 || error("--min-gap-width must be positive")
     p_max > 0 && q_max > 0 || error("--p-max and --q-max must be positive")
+    max_included_gap_rank > 0 ||
+        error("--max-included-gap-rank must be a positive integer")
+    max_target_gap_rank > 0 ||
+        error("--max-target-gap-rank must be a positive integer")
     tie_tolerance === nothing || tie_tolerance >= 0 || error("--tie-tolerance must be nonnegative")
-    return (; dataset_dir, output_dir, sequence_file, rho_selection, eta, n_energy,
-        workers, dos_threshold, min_gap_width, p_max, q_max, tie_tolerance, plot_only)
+    return (; dataset_dir, output_dir, staircase_dir, sequence_file, rho_selection, eta, n_energy,
+        workers, dos_threshold, min_gap_width, p_max, q_max, max_included_gap_rank,
+        max_target_gap_rank,
+        tie_tolerance, plot_only, discrepancy_only)
 end
 
 function rho_from_staircase_filename(path::AbstractString)
@@ -124,10 +145,8 @@ function rho_from_staircase_filename(path::AbstractString)
 end
 
 function load_staircases(settings)
-    staircase_root = joinpath(settings.dataset_dir, "staircase")
-    isdir(staircase_root) || error("Staircase directory not found: $staircase_root")
-    staircase_dir = joinpath(staircase_root, "gap_centres")
-    isdir(staircase_dir) || (staircase_dir = staircase_root)
+    staircase_dir = settings.staircase_dir
+    isdir(staircase_dir) || error("Staircase directory not found: $staircase_dir")
     paths = sort(filter(path -> endswith(path, "_gap_centres.csv"), readdir(staircase_dir; join=true)))
     isempty(paths) && error("No *_gap_centres.csv files found in $staircase_dir")
     data = NamedTuple[]
@@ -136,11 +155,23 @@ function load_staircases(settings)
         settings.rho_selection == "all" ||
             isapprox(rho, parse_finite_float(settings.rho_selection, "--rho"); atol=1e-10, rtol=1e-8) || continue
         table = CSV.read(path, DataFrame)
-        required = (:mu_center_normalised, :normalised_gap_rank)
+        required = (:gap_index, :symmetry, :normalised_gap_rank)
         all(name -> name in propertynames(table), required) ||
             error("Missing staircase columns $(collect(required)) in $path")
-        all(isfinite, Float64.(table.mu_center_normalised)) || error("Non-finite normalized centers in $path")
+        if !(:mu_center_normalised in propertynames(table))
+            :mu_center in propertynames(table) && :mu_normalisation_scale in propertynames(table) ||
+                error("Missing normalized and raw staircase centers in $path")
+            centers = Float64.(table.mu_center)
+            scales = Float64.(table.mu_normalisation_scale)
+            all(isfinite, centers) && all(value -> isfinite(value) && value > 0, scales) ||
+                error("Invalid staircase centers or normalization scales in $path")
+            table.mu_center_normalised = centers ./ scales
+        end
+        all(isfinite, Float64.(table.mu_center_normalised)) ||
+            error("Non-finite normalized staircase centers in $path")
         all(isfinite, Float64.(table.normalised_gap_rank)) || error("Non-finite normalized ranks in $path")
+        table.gap_index = Int.(table.gap_index)
+        table.normalised_gap_rank = Float64.(table.normalised_gap_rank)
         push!(data, (rho=rho, table=table, path=path, stem=splitext(basename(path))[1]))
     end
     isempty(data) && error("No staircase file matched rho=$(settings.rho_selection)")
@@ -309,6 +340,41 @@ function best_gap_label(position::Float64, phi::Float64, p_max::Int, q_max::Int)
     return best
 end
 
+function label_search_bounds(slope::Float64, settings)
+    q_max = max(settings.q_max, settings.max_target_gap_rank)
+    p_max = max(settings.p_max, ceil(Int, abs(slope) * q_max) + 1)
+    return p_max, q_max
+end
+
+function relabel_cached_gaps(labels::AbstractDataFrame, slope::Float64, settings)
+    isempty(labels) && return NamedTuple[]
+    :idos_normalized in propertynames(labels) ||
+        error("Cached gap-label file is missing idos_normalized")
+    p_max, q_max = label_search_bounds(slope, settings)
+    tie_tolerance = if settings.tie_tolerance !== nothing
+        settings.tie_tolerance
+    elseif :label_tie_tolerance in propertynames(labels)
+        cached_tolerances = collect(skipmissing(labels.label_tie_tolerance))
+        isempty(cached_tolerances) ? 1.5 / 1000 : Float64(first(cached_tolerances))
+    else
+        1.5 / 1000
+    end
+    return [
+        let row_data = NamedTuple(row),
+            label = best_gap_label(Float64(row.idos_normalized), slope, p_max, q_max)
+            merge(row_data, (
+                p=label.p,
+                q=label.q,
+                label_idos_normalized=label.position,
+                label_residual=label.residual,
+                within_tie_tolerance=label.residual <= tie_tolerance,
+                label_tie_tolerance=tie_tolerance,
+            ))
+        end
+        for row in eachrow(labels)
+    ]
+end
+
 function interpolate_value(x::Float64, xs::Vector{Float64}, ys::Vector{Float64})
     index = searchsortedfirst(xs, x)
     index <= 1 && return ys[1]
@@ -338,13 +404,14 @@ function analyze_idos(rho::Float64, sequence::Vector{Int}, sequence_index::Int,
     starts = findall(low_dos .& .!vcat(false, low_dos[1:end-1]))
     ends = findall(low_dos .& .!vcat(low_dos[2:end], false))
     labels = NamedTuple[]
+    p_max, q_max = label_search_bounds(slope, settings)
     for (start, stop) in zip(starts, ends)
         (start == 1 || stop == length(energies)) && continue
         gap_width = energies[stop] - energies[start]
         gap_width >= settings.min_gap_width || continue
         energy_center = (energies[start] + energies[stop]) / 2
         normalized_idos = interpolate_value(energy_center, energies, idos_normalized)
-        label = best_gap_label(normalized_idos, slope, settings.p_max, settings.q_max)
+        label = best_gap_label(normalized_idos, slope, p_max, q_max)
         push!(labels, (
             rho=rho, gap_index=length(labels) + 1,
             E_low=energies[start], E_high=energies[stop], energy_center=energy_center,
@@ -472,60 +539,224 @@ function make_gap_width_plot(history::AbstractDataFrame, rho::Float64)
     return p
 end
 
-function build_gap_idos_discrepancies(staircases, results)
+function build_gap_idos_discrepancies(staircases, results, max_target_gap_rank::Int)
     discrepancies = NamedTuple[]
     for (staircase_info, result) in zip(staircases, results)
         staircase = staircase_info.table
-        for gap_index in sort(unique(Int.(staircase.gap_index)))
-            staircase_rows = sort(filter(row -> Int(row.gap_index) == gap_index &&
-                Float64(row.normalised_gap_rank) > 0.5, staircase),
-                :normalised_gap_rank)
-            idos_rows = filter(label -> label.within_tie_tolerance &&
-                abs(Int(label.q)) == gap_index && Float64(label.idos_normalized) > 0.5,
-                result.labels)
-            sort!(idos_rows; by=label -> Float64(label.idos_normalized))
-            for (staircase_row, idos_row) in zip(eachrow(staircase_rows), idos_rows)
-                staircase_y = Float64(staircase_row.normalised_gap_rank)
+        for gap_index in 1:max_target_gap_rank
+            staircase_rows = filter(row -> Int(row.gap_index) == gap_index &&
+                Float64(row.normalised_gap_rank) > 0.5, staircase)
+            idos_row, idos_candidate_count = positive_idos_label(result, gap_index)
+            nrow(staircase_rows) <= 1 || error(
+                "Expected one positive-half staircase point for rho=$(result.rho), rank=$gap_index; found $(nrow(staircase_rows))")
+            isempty(staircase_rows) && continue
+            idos_row === nothing && continue
+
+            staircase_row = only(eachrow(staircase_rows))
+            staircase_y = Float64(staircase_row.normalised_gap_rank)
+            idos_y = Float64(idos_row.idos_normalized)
+            discrepancy = abs(staircase_y - idos_y)
+            push!(discrepancies, (
+                rho=result.rho,
+                gap_index=gap_index,
+                symmetry=ismissing(staircase_row.symmetry) ? "" : string(staircase_row.symmetry),
+                p=Int(idos_row.p),
+                q=Int(idos_row.q),
+                idos_candidate_count=idos_candidate_count,
+                staircase_y=staircase_y,
+                idos_y=idos_y,
+                label_y=Float64(idos_row.p) + Float64(idos_row.q) * result.slope,
+                discrepancy=discrepancy,
+                log10_discrepancy=log10(max(discrepancy, eps(Float64))),
+            ))
+        end
+    end
+    return isempty(discrepancies) ? DataFrame(
+        rho=Float64[], gap_index=Int[], symmetry=String[], p=Int[], q=Int[],
+        idos_candidate_count=Int[],
+        staircase_y=Float64[], idos_y=Float64[], label_y=Float64[],
+        discrepancy=Float64[], log10_discrepancy=Float64[]) : DataFrame(discrepancies)
+end
+
+function positive_idos_candidates(result, gap_index::Int)
+    return filter(label -> abs(Int(label.q)) == gap_index &&
+        Float64(label.idos_normalized) > 0.5,
+        result.labels)
+end
+
+function positive_idos_label(result, gap_index::Int)
+    candidates = filter(label -> label.within_tie_tolerance,
+        positive_idos_candidates(result, gap_index))
+    isempty(candidates) && return nothing, 0
+    sort!(candidates; by=label -> (
+        Float64(label.label_residual), Float64(label.idos_normalized)))
+    return first(candidates), length(candidates)
+end
+
+function build_gap_idos_label_coverage(staircases, results, max_target_gap_rank::Int)
+    rows = NamedTuple[]
+    for (staircase_info, result) in zip(staircases, results), gap_index in 1:max_target_gap_rank
+        staircase_rows = filter(row -> Int(row.gap_index) == gap_index &&
+            Float64(row.normalised_gap_rank) > 0.5, staircase_info.table)
+        nrow(staircase_rows) <= 1 || error(
+            "Expected one positive-half staircase point for rho=$(result.rho), rank=$gap_index; found $(nrow(staircase_rows))")
+        candidates = positive_idos_candidates(result, gap_index)
+        matched_label, matched_count = positive_idos_label(result, gap_index)
+        status = if isempty(staircase_rows)
+            "no_staircase_gap"
+        elseif isempty(candidates)
+            "no_detected_IDOS_plateau"
+        elseif matched_label === nothing
+            "no_label_within_tolerance"
+        else
+            "matched"
+        end
+        push!(rows, (
+            rho=result.rho,
+            gap_index=gap_index,
+            staircase_found=!isempty(staircase_rows),
+            staircase_y=isempty(staircase_rows) ? missing :
+                Float64(only(eachrow(staircase_rows)).normalised_gap_rank),
+            idos_candidate_count=length(candidates),
+            matched_idos_candidate_count=matched_count,
+            idos_y=matched_label === nothing ? missing : Float64(matched_label.idos_normalized),
+            p=matched_label === nothing ? missing : Int(matched_label.p),
+            q=matched_label === nothing ? missing : Int(matched_label.q),
+            status=status,
+        ))
+    end
+    return DataFrame(rows)
+end
+
+function make_gap_idos_discrepancy_plot(discrepancies::AbstractDataFrame,
+                                        max_target_gap_rank::Int,
+                                        max_included_gap_rank::Int)
+    isempty(discrepancies) && error("No staircase/IDOS gaps matched by gap index and q label")
+    p = plot(; xlabel="ρ", ylabel="log10(vertical y discrepancy)",
+        title="Positive-half staircase–IDOS discrepancy across ρ (maximum included gap rank = $max_included_gap_rank)",
+        size=(1100, 750), dpi=160, legend=:outerright)
+    rank_colors = palette(:tab10, max_target_gap_rank)
+    for gap_index in 1:max_target_gap_rank
+        rows = sort(filter(row -> Int(row.gap_index) == gap_index, discrepancies), :rho)
+        isempty(rows) && continue
+        plot!(p, Float64.(rows.rho), Float64.(rows.log10_discrepancy);
+            marker=:circle, markersize=3, linewidth=1.5, color=rank_colors[gap_index],
+            label="|q| = |rank| = $gap_index")
+    end
+    return p
+end
+
+function build_gap_idos_cutoff_discrepancies(staircases, results,
+                                             max_included_rank::Int,
+                                             max_target_gap_rank::Int)
+    available_max = maximum(maximum(Int.(staircase.table.gap_index)) for staircase in staircases)
+    available_max >= max_included_rank || error(
+        "Requested maximum included rank $max_included_rank, but staircase data reaches only $available_max")
+
+    discrepancies = NamedTuple[]
+    for (staircase_info, result) in zip(staircases, results)
+        staircase = staircase_info.table
+        idos_by_rank = Dict{Int, Tuple{NamedTuple, Int}}()
+        for gap_index in 1:max_target_gap_rank
+            label, candidate_count = positive_idos_label(result, gap_index)
+            label === nothing ||
+                (idos_by_rank[gap_index] = (label, candidate_count))
+        end
+
+        for max_rank in 1:max_included_rank
+            included = sort(filter(row -> Int(row.gap_index) <= max_rank, staircase),
+                :mu_center_normalised)
+            isempty(included) && continue
+            included.normalised_rank_at_cutoff = nrow(included) == 1 ?
+                fill(0.5, 1) : collect(range(0.0, 1.0; length=nrow(included)))
+
+            for gap_index in 1:min(max_target_gap_rank, max_rank)
+                haskey(idos_by_rank, gap_index) || continue
+                staircase_rows = filter(row -> Int(row.gap_index) == gap_index &&
+                    Float64(row.normalised_rank_at_cutoff) > 0.5, included)
+                nrow(staircase_rows) <= 1 || error(
+                    "Expected one positive-half staircase point for rho=$(result.rho), rank=$gap_index, cutoff=$max_rank; found $(nrow(staircase_rows))")
+                isempty(staircase_rows) && continue
+
+                staircase_row = only(eachrow(staircase_rows))
+                idos_row, idos_candidate_count = idos_by_rank[gap_index]
+                staircase_y = Float64(staircase_row.normalised_rank_at_cutoff)
                 idos_y = Float64(idos_row.idos_normalized)
                 discrepancy = abs(staircase_y - idos_y)
                 push!(discrepancies, (
                     rho=result.rho,
                     gap_index=gap_index,
-                    symmetry=ismissing(staircase_row.symmetry) ? "" : string(staircase_row.symmetry),
+                    max_included_gap_rank=max_rank,
+                    included_gap_count=length(unique(Int.(included.gap_index))),
                     p=Int(idos_row.p),
                     q=Int(idos_row.q),
+                    idos_candidate_count=idos_candidate_count,
                     staircase_y=staircase_y,
                     idos_y=idos_y,
-                    label_y=Float64(idos_row.p) + Float64(idos_row.q) * result.slope,
                     discrepancy=discrepancy,
                     log10_discrepancy=log10(max(discrepancy, eps(Float64))),
                 ))
             end
         end
     end
-    return isempty(discrepancies) ? DataFrame(
-        rho=Float64[], gap_index=Int[], symmetry=String[], p=Int[], q=Int[],
-        staircase_y=Float64[], idos_y=Float64[], label_y=Float64[],
-        discrepancy=Float64[], log10_discrepancy=Float64[]) : DataFrame(discrepancies)
+    isempty(discrepancies) && error("No cutoff-sweep staircase/IDOS gaps matched for ranks 1–$max_target_gap_rank")
+    return DataFrame(discrepancies)
 end
 
-function make_gap_idos_discrepancy_plot(discrepancies::AbstractDataFrame)
-    isempty(discrepancies) && error("No staircase/IDOS gaps matched by gap index and q label")
-    gap_indices = sort(unique(Int.(discrepancies.gap_index)))
-    p = plot(; xlabel="ρ", ylabel="log10(vertical y discrepancy)",
-        title="Positive-half staircase–IDOS discrepancy across ρ",
-        size=(1100, 750), dpi=160, legend=:outerright)
-    for gap_index in gap_indices
-        rows = sort(filter(row -> Int(row.gap_index) == gap_index, discrepancies), :rho)
+function make_gap_idos_cutoff_discrepancy_plot(discrepancies::AbstractDataFrame,
+                                                max_included_rank::Int,
+                                                max_target_gap_rank::Int)
+    rho_values = sort(unique(Float64.(discrepancies.rho)))
+    rho_colors = palette(:viridis, length(rho_values))
+    panels = []
+
+    for gap_index in 1:max_target_gap_rank
+        p = plot(; xlabel="Maximum included rank",
+            ylabel="log10 |Δy|",
+            title="Tracked gap rank $gap_index",
+            xlims=(1, max_included_rank), size=(850, 600), dpi=150,
+            guidefontsize=9, tickfontsize=8, titlefontsize=11,
+            legend=false)
+        for (rho_index, rho) in enumerate(rho_values)
+            rows = sort(filter(row -> Int(row.gap_index) == gap_index &&
+                isapprox(Float64(row.rho), rho; atol=1e-12, rtol=1e-10),
+                discrepancies), :max_included_gap_rank)
+            isempty(rows) && continue
+            plot!(p, Int.(rows.max_included_gap_rank), Float64.(rows.log10_discrepancy);
+                color=rho_colors[rho_index], alpha=0.7, linewidth=1.0, label="")
+        end
+        push!(panels, p)
+    end
+    ncols = 2
+    nrows = cld(max_target_gap_rank, ncols)
+    return plot(panels...; layout=(nrows, ncols),
+        size=(1700, 600 * nrows), dpi=160,
+        plot_title="All-ρ overview by gap rank: each curve is one ρ (Viridis: $(round(first(rho_values); sigdigits=3))–$(round(last(rho_values); sigdigits=3))); see per-ρ plots")
+end
+
+function make_rho_gap_idos_cutoff_discrepancy_plot(discrepancies::AbstractDataFrame,
+                                                    rho::Float64,
+                                                    max_included_rank::Int,
+                                                    max_target_gap_rank::Int)
+    isempty(discrepancies) && error("No cutoff-sweep discrepancies for rho=$rho")
+    p = plot(; xlabel="Maximum included staircase gap rank, m",
+        ylabel="log10(|y_staircase − y_IDOS|)",
+        title="Positive-half gap-rank discrepancy at ρ=$(round(rho; sigdigits=5))",
+        xlims=(1, max_included_rank), size=(1100, 750), dpi=160,
+        legend=:topright)
+    rank_colors = palette(:tab10, max_target_gap_rank)
+    for gap_index in 1:max_target_gap_rank
+        rows = sort(filter(row -> Int(row.gap_index) == gap_index, discrepancies),
+            :max_included_gap_rank)
         isempty(rows) && continue
-        plot!(p, Float64.(rows.rho), Float64.(rows.log10_discrepancy);
-            marker=:circle, markersize=3, linewidth=1.5,
-            label="|q| = |rank| = $gap_index")
+        plot!(p, Int.(rows.max_included_gap_rank), Float64.(rows.log10_discrepancy);
+            color=rank_colors[gap_index], linewidth=1.8,
+            label="Gap rank $gap_index (|q|=$gap_index)")
     end
     return p
 end
 
-function load_saved_idos_result(output_dir::AbstractString, staircase_info)
+function load_saved_idos_result(output_dir::AbstractString, staircase_info, settings)
     stem = staircase_info.stem
     idos_path = joinpath(output_dir, stem * "_normalized_idos.csv")
     labels_path = joinpath(output_dir, stem * "_gap_labels.csv")
@@ -538,14 +769,82 @@ function load_saved_idos_result(output_dir::AbstractString, staircase_info)
         error("Cached IDOS file has missing columns: $(collect(setdiff(required_idos, propertynames(idos))))")
     length(unique(idos.rho)) == 1 && isapprox(only(unique(idos.rho)), staircase_info.rho; atol=1e-10, rtol=1e-9) ||
         error("Cached IDOS rho does not match $(staircase_info.rho)")
+    slope = only(unique(Float64.(idos.sequence_slope)))
     return (
         rho=staircase_info.rho,
         emax=only(unique(Float64.(idos.Emax))),
         energy_normalized=Float64.(idos.normalized_energy),
         idos_normalized=Float64.(idos.IDOS_normalized),
-        labels=[NamedTuple(row) for row in eachrow(labels)],
-        slope=only(unique(Float64.(idos.sequence_slope))),
+        labels=relabel_cached_gaps(labels, slope, settings),
+        slope=slope,
     )
+end
+
+function save_discrepancy_outputs!(settings, staircases, results)
+    max_target_gap_rank = settings.max_target_gap_rank
+    discrepancies = build_gap_idos_discrepancies(
+        staircases, results, max_target_gap_rank)
+    discrepancy_csv = joinpath(settings.output_dir, "gap_idos_vertical_discrepancy.csv")
+    discrepancy_plot = joinpath(settings.output_dir, "gap_idos_log10_discrepancy.png")
+    CSV.write(discrepancy_csv, discrepancies)
+    savefig(make_gap_idos_discrepancy_plot(
+        discrepancies, max_target_gap_rank, settings.max_included_gap_rank), discrepancy_plot)
+
+    coverage = build_gap_idos_label_coverage(
+        staircases, results, max_target_gap_rank)
+    coverage_csv = joinpath(settings.output_dir, "gap_idos_label_coverage.csv")
+    CSV.write(coverage_csv, coverage)
+    cutoff_discrepancies = build_gap_idos_cutoff_discrepancies(
+        staircases, results, settings.max_included_gap_rank, max_target_gap_rank)
+    cutoff_csv = joinpath(settings.output_dir, "gap_idos_discrepancy_vs_max_included_rank.csv")
+    cutoff_plot = joinpath(settings.output_dir, "gap_idos_log10_discrepancy_vs_max_included_rank.png")
+    CSV.write(cutoff_csv, cutoff_discrepancies)
+    savefig(make_gap_idos_cutoff_discrepancy_plot(
+        cutoff_discrepancies, settings.max_included_gap_rank,
+        max_target_gap_rank), cutoff_plot)
+    variant_dir = joinpath(settings.output_dir,
+        "gap_idos_log10_discrepancy_by_max_gap_rank")
+    mkpath(variant_dir)
+    variant_plot_count = 0
+    last_variant_rank = min(100, settings.max_included_gap_rank)
+    for max_gap_rank in 10:10:last_variant_rank
+        rank_discrepancies = filter(row ->
+            Int(row.max_included_gap_rank) == max_gap_rank, cutoff_discrepancies)
+        isempty(rank_discrepancies) && continue
+        variant_path = joinpath(variant_dir,
+            "gap_idos_log10_discrepancy_max_gap_rank_$(lpad(max_gap_rank, 3, '0')).png")
+        savefig(make_gap_idos_discrepancy_plot(
+            rank_discrepancies, max_target_gap_rank, max_gap_rank), variant_path)
+        variant_plot_count += 1
+    end
+    by_rho_dir = joinpath(settings.output_dir,
+        "gap_idos_log10_discrepancy_vs_max_included_rank_by_rho")
+    mkpath(by_rho_dir)
+    plot_count = 0
+    for staircase_info in staircases
+        rho_discrepancies = filter(row ->
+            isapprox(Float64(row.rho), staircase_info.rho; atol=1e-12, rtol=1e-10),
+            cutoff_discrepancies)
+        isempty(rho_discrepancies) && continue
+        plot_path = joinpath(by_rho_dir,
+            staircase_info.stem * "_log10_discrepancy_vs_max_included_rank.png")
+        savefig(make_rho_gap_idos_cutoff_discrepancy_plot(
+            rho_discrepancies, staircase_info.rho, settings.max_included_gap_rank,
+            max_target_gap_rank), plot_path)
+        plot_count += 1
+    end
+    matched_per_rank = combine(groupby(filter(row -> row.status == "matched", coverage),
+        :gap_index), nrow => :matched_rho_count)
+    println("Saved discrepancy outputs through target rank $max_target_gap_rank:")
+    println("  $discrepancy_csv")
+    println("  $discrepancy_plot")
+    println("  Per-rho/rank label coverage: $coverage_csv")
+    println("  $cutoff_csv")
+    println("  All-ρ overview: $cutoff_plot")
+    println("  $plot_count per-ρ plots: $by_rho_dir")
+    println("  $variant_plot_count max-gap-rank variants: $variant_dir")
+    println("  Matched rho counts by target rank: $matched_per_rank")
+    return nothing
 end
 
 function save_comparison_outputs!(settings, staircase_info, result)
@@ -611,9 +910,15 @@ function main(args=ARGS)
     staircases = load_staircases(settings)
     mkpath(settings.output_dir)
     println("Processing $(length(staircases)) rho staircases; rho range=$(first(staircases).rho):$(last(staircases).rho)")
+    if settings.discrepancy_only
+        println("Discrepancy-only mode: loading saved normalized IDOS; re-evaluating labels through |q|=$(max(settings.q_max, settings.max_target_gap_rank)); no Hamiltonians will be diagonalized")
+        results = [load_saved_idos_result(settings.output_dir, staircase, settings) for staircase in staircases]
+        save_discrepancy_outputs!(settings, staircases, results)
+        return nothing
+    end
     results = if settings.plot_only
-        println("Plot-only mode: loading saved normalized IDOS and labels; no Hamiltonians will be diagonalized")
-        [load_saved_idos_result(settings.output_dir, staircase) for staircase in staircases]
+        println("Plot-only mode: loading saved normalized IDOS; re-evaluating labels through |q|=$(max(settings.q_max, settings.max_target_gap_rank)); no Hamiltonians will be diagonalized")
+        [load_saved_idos_result(settings.output_dir, staircase, settings) for staircase in staircases]
     else
         sequence_index, sequence, slope, phason = load_sequence(settings.sequence_file)
         maximum_rho_workers = min(settings.workers, MAX_WORKERS, length(staircases))
@@ -653,12 +958,7 @@ function main(args=ARGS)
         end
         save_comparison_outputs!(settings, staircase_info, result)
     end
-    discrepancies = build_gap_idos_discrepancies(staircases, results)
-    discrepancy_csv = joinpath(settings.output_dir, "gap_idos_vertical_discrepancy.csv")
-    discrepancy_plot = joinpath(settings.output_dir, "gap_idos_log10_discrepancy.png")
-    CSV.write(discrepancy_csv, discrepancies)
-    savefig(make_gap_idos_discrepancy_plot(discrepancies), discrepancy_plot)
-    println("Saved cross-rho staircase/IDOS discrepancy data and plot to $(settings.output_dir)")
+    save_discrepancy_outputs!(settings, staircases, results)
     println("Saved staircase, gap-width, and IDOS comparison outputs to $(settings.output_dir)")
 end
 

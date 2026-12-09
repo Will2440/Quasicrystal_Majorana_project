@@ -418,20 +418,22 @@ function make_nearest_gap_raster(grid, rho_values, x_bounds, y_bounds,
         inverse_x.(x_edges), inverse_y.(y_edges)
 end
 
-function gap_boundary_segments(gap_counts, x_edges, y_edges)
+function gap_boundary_segments(gap_counts, x_edges, y_edges; adjacent_only=false)
     line_x = Float64[]
     line_y = Float64[]
     rows, columns = size(gap_counts)
     for row in 1:rows, column in 1:columns-1
         left, right = gap_counts[row, column], gap_counts[row, column + 1]
-        if isfinite(left) && isfinite(right) && left != right
+        if isfinite(left) && isfinite(right) && left != right &&
+                (!adjacent_only || abs(left - right) == 1)
             append!(line_x, (x_edges[column + 1], x_edges[column + 1], NaN))
             append!(line_y, (y_edges[row], y_edges[row + 1], NaN))
         end
     end
     for row in 1:rows-1, column in 1:columns
         lower, upper = gap_counts[row, column], gap_counts[row + 1, column]
-        if isfinite(lower) && isfinite(upper) && lower != upper
+        if isfinite(lower) && isfinite(upper) && lower != upper &&
+                (!adjacent_only || abs(lower - upper) == 1)
             append!(line_x, (x_edges[column], x_edges[column + 1], NaN))
             append!(line_y, (y_edges[row + 1], y_edges[row + 1], NaN))
         end
@@ -448,16 +450,27 @@ function make_array_heatmap(grid, log_x_axis::String, log_y_axis::String, log_z_
     log_z_axis == "log" && any(<=(0), gap_levels) &&
         error("Logarithmic N_gaps color scaling requires all gap counts to be positive")
     transformed_gaps = log_z_axis == "log" ? log10.(Float64.(gap_levels)) : Float64.(gap_levels)
+    gap_min_count = first(gap_levels)
     gap_min = first(transformed_gaps)
     z_max_raw = z_max === nothing ? last(gap_levels) : z_max
     z_max_raw > first(gap_levels) || error("--z-max must be greater than the minimum N_gaps value ($(first(gap_levels)))")
     color_max = log_z_axis == "log" ? log10(z_max_raw) : z_max_raw
     gap_max = z_max === nothing ? last(transformed_gaps) : color_max
     gap_span = gap_max - gap_min
+    color_levels = collect(gap_min_count:max(gap_min_count, floor(Int, z_max_raw)))
     color_palette = palette(:prism, 256)
-    color_index(value) = gap_span == 0 ? 128 :
-        clamp(round(Int, 1 + (value - gap_min) / gap_span * (length(color_palette) - 1)),
-            1, length(color_palette))
+    count_colors = [color_palette[mod1(count + 1, length(color_palette))]
+        for count in color_levels]
+    color_limits = gap_span == 0 ? (gap_min - 0.5, gap_max + 0.5) : (gap_min, gap_max)
+    color_boundaries = [first(color_limits)]
+    transform_count(count) = log_z_axis == "log" ? log10(Float64(count)) : Float64(count)
+    for count in first(color_levels):(last(color_levels) - 1)
+        push!(color_boundaries, (transform_count(count) + transform_count(count + 1)) / 2)
+    end
+    push!(color_boundaries, last(color_limits))
+    color_positions = (color_boundaries .- first(color_limits)) ./
+        (last(color_limits) - first(color_limits))
+    count_colormap = cgrad(count_colors, color_positions; categorical=true)
     visible_tick_indices = findall(<=(z_max_raw), gap_levels)
     tick_indices = unique(vcat(visible_tick_indices[1:max(1, cld(length(visible_tick_indices), 10)):end],
         last(visible_tick_indices)))
@@ -467,7 +480,6 @@ function make_array_heatmap(grid, log_x_axis::String, log_y_axis::String, log_z_
         push!(tick_positions, color_max)
         push!(tick_labels, string(z_max_raw))
     end
-    color_limits = gap_span == 0 ? (gap_min - 0.5, gap_max + 0.5) : (gap_min, gap_max)
     rho_values = sort(unique(Float64.(grid.rho)))
     rho_edges = axis_edges(rho_values, log_x_axis, "rho")
     delta_edge_min = Inf
@@ -505,7 +517,7 @@ function make_array_heatmap(grid, log_x_axis::String, log_y_axis::String, log_z_
         raster_rho, raster_delta, raster_counts = raster[1], raster[2], raster[3]
         raster_z = log_z_axis == "log" ? log10.(raster_counts) : raster_counts
         heatmap!(p, raster_rho, raster_delta, raster_z;
-            color=cgrad(:prism),
+            color=count_colormap,
             clims=color_limits,
             colorbar=true, colorbar_title=log_z_axis == "log" ? "N_gaps (log scale)" : "N_gaps",
             colorbar_ticks=(tick_positions, tick_labels), label="")
@@ -516,8 +528,8 @@ function make_array_heatmap(grid, log_x_axis::String, log_y_axis::String, log_z_
             delta_edges = axis_edges(delta_values, log_y_axis, "Delta"; extend_ends=false)
             x_lo, x_hi = rho_edges[rho_index], rho_edges[rho_index + 1]
             for index in eachindex(delta_values)
-                transformed_count = log_z_axis == "log" ? log10(row.N_gaps[index]) : row.N_gaps[index]
-                cell_color = color_palette[color_index(transformed_count)]
+                count = min(Int(row.N_gaps[index]), last(color_levels))
+                cell_color = color_palette[mod1(count + 1, length(color_palette))]
                 cell = Shape(
                     [x_lo, x_hi, x_hi, x_lo],
                     [delta_edges[index], delta_edges[index], delta_edges[index + 1], delta_edges[index + 1]])
@@ -530,7 +542,7 @@ function make_array_heatmap(grid, log_x_axis::String, log_y_axis::String, log_z_
     # Keep a continuous color scale for the stepped cell colors.
     gap_z = log_z_axis == "log" ? log10.(Float64.(grid.N_gaps)) : Float64.(grid.N_gaps)
     scatter!(p, grid.rho, grid.Delta; marker_z=gap_z,
-        color=cgrad(:prism),
+        color=count_colormap,
         clims=color_limits,
         colorbar_title=log_z_axis == "log" ? "N_gaps (log scale)" : "N_gaps",
         colorbar_ticks=(tick_positions, tick_labels),
@@ -656,6 +668,44 @@ function make_polar_gap_plot(grid, log_y_axis::String, log_z_axis::String,
     return p
 end
 
+function make_polar_gap_boundary_plot(grid)
+    rho_values = sort(unique(Float64.(grid.rho)))
+    rho_edges = axis_edges(rho_values, "lin", "rho")
+    delta_edge_min = Inf
+    delta_edge_max = -Inf
+    for rho in rho_values
+        row = filter(point -> point.rho == rho, grid)
+        delta_edges = axis_edges(row.Delta, "lin", "Delta"; extend_ends=false)
+        delta_edge_min = min(delta_edge_min, first(delta_edges))
+        delta_edge_max = max(delta_edge_max, last(delta_edges))
+    end
+    raster = make_nearest_gap_raster(grid, rho_values,
+        (first(rho_edges), last(rho_edges)), (delta_edge_min, delta_edge_max), "lin", "lin")
+    boundary_rho, boundary_delta = gap_boundary_segments(
+        raster[3], raster[4], raster[5]; adjacent_only=true)
+
+    delta_min, delta_max = extrema(Float64.(grid.Delta))
+    delta_max > delta_min ||
+        error("Polar boundary plotting requires at least two distinct Delta values")
+    boundary_angles = similar(boundary_delta)
+    for index in eachindex(boundary_delta)
+        delta = boundary_delta[index]
+        boundary_angles[index] = isfinite(delta) ?
+            clamp(2pi * (delta - delta_min) / (delta_max - delta_min), 0.0, 2pi) : NaN
+    end
+
+    return plot(boundary_angles, boundary_rho;
+        projection=:polar,
+        color=:red,
+        linewidth=1.2,
+        label="N_gaps = n / n+1 boundaries",
+        xlabel="Delta (linearly scaled to 0-360 degrees)",
+        ylabel="rho",
+        title="Adjacent trivial-gap-count boundaries in polar coordinates",
+        legend=:topright,
+        size=(1100, 900), dpi=180)
+end
+
 function main()
     dataset_dir, log_x_axis, log_y_axis, log_z_axis, n_slopes, log_base, log_input,
         harmonic_scale, z_max, show_lines, no_lines, skip_run_plots, plot_type = parse_args(ARGS)
@@ -682,6 +732,9 @@ function main()
         plot_path = joinpath(dataset_dir, "array_N_gaps_rho_Delta_polar.svg")
         savefig(make_polar_gap_plot(grid, log_y_axis, log_z_axis, z_max), plot_path)
         println("Saved polar N_gaps map (Delta=$log_y_axis angle scaling, rho radius, N_gaps=$log_z_axis) to $plot_path")
+        boundary_path = joinpath(dataset_dir, "array_N_gaps_rho_Delta_polar_gap_boundaries.svg")
+        savefig(make_polar_gap_boundary_plot(grid), boundary_path)
+        println("Saved adjacent N_gaps boundaries in linear polar coordinates to $boundary_path")
     else
         plot_path = joinpath(dataset_dir, "array_N_gaps_rho_Delta.svg")
         homogeneous_path = joinpath(dataset_dir, "array_N_gaps_rho_Delta_homogeneous.svg")

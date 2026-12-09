@@ -73,7 +73,7 @@ plastic_sequence = SeqGen.plastic_SeqGen(N_seq_seed)
 # seq_file = "/Users/Will/Documents/Quasicrystal_Majorana_project_clone/Quasicrystal_Majorana_project/simulations/data_collection/auxilliary/local_mp_seq_sets/slopes_N1000_phason_0.61803-1-0.61803_nbins100_npb1_mapto(2, 1).bson"
 
 ## only fibonacci
-seq_file = "/Users/Will/Documents/Quasicrystal_Majorana_project_clone/Quasicrystal_Majorana_project/simulations/data_collection/auxilliary/local_mp_seq_sets/slopes_N1000_phason_0.61803-1-0.61803_nbins100_npb1_mapto(2, 1).bson"
+seq_file = "slopes_N10000_literal_0.61803_phason_0.61803-1-0.61803_mapto(2, 1).bson"
 indir = joinpath(project_root, "..", "auxilliary", "local_mp_seq_sets", seq_file)
 indir = normpath(indir)
 sturm_df = SeqGen.load_sturmian_seq_bson(indir)
@@ -92,7 +92,7 @@ t_combinations = ParamCombGen.t_ranges_combs(t_ranges)
 mu_range = collect(range(0.0, 3.0, length=1201))
 
 ## Delta Range (even single value must be a vector type)
-Delta_range = collect(logrange(0.01, 0.5, 10)) #collect(range(0.01, 0.1, 10))
+Delta_range = collect(logrange(0.05, 0.05, 1)) #collect(range(0.01, 0.1, 10))
 
 
 ## Sequence Chunking (use this to generate sequence samples which can be compared)
@@ -126,7 +126,7 @@ BigFloat_precision = 128
 
 
 ## Set chunk size for data saving
-chunk_size = 1000
+chunk_size = 100
 
 ## Set eta and omega_range for spectral function calculation
 eta = 0.1
@@ -143,10 +143,11 @@ omega_range = collect(-3.0:0.1:3.0)
 alpha = 0.125
 N = N_range[1]
 # x0s = collect(range(N/2 - alpha * N, N/2 + alpha * N, length=10))
-x0s=[N/2]
+# x0s=[N/2]
+x0s = collect(235.0:1.0:265.0)
 
 
-kappas =  [2.5e-4] #collect(logrange(1e-5, 1e-2, length=16)) # collect(range(1e-4, 5e-2, length=25))
+kappas = collect(logrange(1e-7, 1e-0, length=101)) # [2.5e-4]
 n_lowest_evals = 4
 
 
@@ -154,7 +155,7 @@ n_lowest_evals = 4
 ################## Sec 2: Data Save Path ##################
 ###########################################################
 
-project_name = "specloc_phason_winding_recalc" #"local_mp_data"
+project_name = "specloc_app_data" #"local_mp_data"
 
 root_path = joinpath(project_root, "../../../simulations/raw_data")
 if length(t_ranges) < 3
@@ -177,7 +178,7 @@ println("Data will be saved to: $(datasave_path)")
 
 function get_user_options()
     return UserOptions(
-        true,    # calc_mp
+        false,    # calc_mp
         false,   # calc_ipr
         false,   # calc_mbs_energy_gap
         false,   # calc_loc_len
