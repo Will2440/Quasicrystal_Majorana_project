@@ -167,18 +167,20 @@ runscripts/submit_diagnostic_array.sh config/diagnostics/array_spatial_x0_rho4_3
   --partition=test --account=phys030424
 ```
 
-For one kappa and three positions, `topo_fraction` is 0, 1/3, 2/3 or 1. Compare these values and `invariant_min`/`invariant_max` pointwise with the single-position run, then compare majority-vote transitions and gap counts. Individual x0 labels are not currently saved separately; if the aggregate shows material disagreement, add position-resolved diagnostics before expanding the search. Runtime should scale close to 3x the present ~25-second task, approximately 1–1.5 minutes. Hold the kappa midpoint and all Step 3 skip tests until this spatial check is interpreted.
+Step 2.3 result: the three-position run reports 53 gaps / 105 transitions, versus 52 / 103 for the center-only run. `topo_fraction` is fractional at 127/57,084 samples (45 at 1/3, 82 at 2/3), but the majority label differs from center-only at only four sampled mu values. All 103 center-only transition brackets match the spatial run. The two additional transitions form a single-grid-point topological island near mu = 6.03446; its brackets meet and it is not resolved at the current `1.2e-4` spacing. The task took 33.7 seconds.
 
-### Step 2.4 — rho = 4.0 kappa midpoint (pending Step 2.3)
+Step 2.4 result: the rho = 4.0 center-only midpoint at `2.952e-6` gives 49 gaps / 97 transitions, matching the `3.542e-6` run at all 97 transition brackets. The `2.362e-6` proxy gives 52 gaps / 103 transitions, with 97 brackets shared with the midpoint. This suggests a candidate count-and-position plateau from `2.952e-6` to `3.542e-6`, but the spatially sensitive one-point feature still needs resolution. Full analysis is in [FINDINGS.md](FINDINGS.md).
 
-If the spatial check supports the center-only topology, run kappa = `2.9520365875e-6` (1.25x the mu=0 proxy), between the proxy result (52 gaps) and the 1.5x result (49 gaps), to refine where the count change occurs:
+### Step 2.5 — refine the spatial-majority one-point island
+
+Resolve the extra single-sample majority-topological island around mu = 6.03446 using the same three x0 positions, kappa and physical parameters, but a narrow scan with `2e-5` maximum mu spacing. This tests whether it persists across multiple points instead of relying on the full-window grid’s single sampled point.
 
 ```bash
-runscripts/submit_diagnostic_array.sh config/diagnostics/array_kappa_mu0_rho4_2_952e-6.jl \
+runscripts/submit_diagnostic_array.sh config/diagnostics/array_spatial_refine_gap_rho4.jl \
   --partition=test --account=phys030424
 ```
 
-If the spatial check finds substantial disagreement, defer this single-position kappa comparison until the spatially representative phase-classification method is chosen. After the spatial and kappa checks, select a physically supported kappa prescription and apply it identically to the full-scan reference and skip-enabled runs. If `:delta_over_L` is selected, set that mode in every comparison config so kappa follows `2*Delta/N` across the Delta sweep; carry the same prescription into the full-window config. Then proceed to Step 3 and require the skip-enabled transitions to match the full-scan reference before using the optimization for production.
+If the island persists over multiple refined points, run a three-position scan at the `2.952e-6` midpoint before selecting the rho = 4.0 reference. If it vanishes or shifts, treat it as unresolved sensitivity and reassess the x0 range/consensus rather than counting it as a stable gap. Keep Step 3 gated until this is understood. After the spatial and kappa checks, select a physically supported kappa prescription and apply it identically to the full-scan reference and skip-enabled runs. If `:delta_over_L` is selected, set that mode in every comparison config so kappa follows `2*Delta/N` across the Delta sweep; carry the same prescription into the full-window config. Then proceed to Step 3 and require the skip-enabled transitions to match the full-scan reference before using the optimization for production.
 
 ## 3. Measure whether trivial-interior skipping helps
 
