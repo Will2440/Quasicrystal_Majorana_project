@@ -263,14 +263,19 @@ Every coarse transition bracket persists at the finer cap. The finer scans add o
 
 The transition tables mark every edge `converged=true`, but each has `refinement_iters=0`: the default `transition_u_tol=1e-4` is too loose to refine a grid cell at these spacings. Do not treat the one-cell islands or counts as settled.
 
-**Next HPC test:** halve the physical-mu cap again to `1.5e-5` at all three rho values and tighten transition refinement to `1e-7`. Keep full scans, exact surface kappa and `skip_trivial_interiors=false`:
+**Completed `1.5e-5` test:** the full-window scans used transition tolerance `1e-7` at all three rho values. Counts rose to 22/21/20 gaps at rho = 3.4/3.8/4.0. Every prior `3e-5` transition bracket persisted, and each finer task bisected all transitions to at most `4.69e-7` in physical mu. The new scan found 3/6/5 additional single-baseline-sample islands, so counts remain resolution-sensitive despite precise brackets. The apparent decline from rho = 3.4 to 4.0 is down to two gaps, but is not yet converged.
+
+**Next HPC batch:** run both `7.5e-6` and `3.75e-6` full-window arrays at the same three rho values, keeping the `1e-7` transition tolerance. The six tasks can be submitted together (as two arrays) and analyzed once both finish:
 
 ```bash
-runscripts/submit_diagnostic_array.sh config/diagnostics/array_mu0_surface_low_delta_mu_1_5e-5.jl \
+runscripts/submit_diagnostic_array.sh config/diagnostics/array_mu0_surface_low_delta_mu_7_5e-6.jl \
+  --partition=test --account=phys030424
+
+runscripts/submit_diagnostic_array.sh config/diagnostics/array_mu0_surface_low_delta_mu_3_75e-6.jl \
   --partition=test --account=phys030424
 ```
 
-This is a three-task array. Compare counts, phase labels around each new feature, and same-orientation transition brackets against `3e-5`. If features remain one cell wide or counts change again, refine only affected windows after this full scan. Proceed to Gate D's rho-Delta mesh refinement only when the representative low-Delta counts are stable.
+Use the full window: the new islands are distributed across mu, so local-only refinement would not test whether more were missed. Compare counts, preserve/match old transition brackets, and inspect any new islands. Treat a rho result as converged only if the two finer grids agree in count and transition set, with no features unique to one spacing; otherwise continue refinement before Gate D.
 
 ### Gate D — establish rho-Delta mesh convergence at fixed kappa
 

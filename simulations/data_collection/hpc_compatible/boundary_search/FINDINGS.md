@@ -276,7 +276,21 @@ All scans had zero predictions and exclusions. Runtime was 33–35 seconds at `6
 
 The `converged` flag in these transition tables is not evidence that these narrow features are resolved. Every transition has `refinement_iters=0`; the default `transition_u_tol=1e-4` is looser than the baseline grid spacing in normalized `u`, and bracket widths are exactly one physical-mu grid cell (`3e-5` or `6e-5`). The newly detected single-cell islands therefore remain tentative. The low-Delta data strongly support mu under-resolution as a cause of the apparent high-rho count drop, but clean gap counts still require another refinement.
 
-**Next:** run full scans at `1.5e-5` for rho = 3.4, 3.8 and 4.0. Set `transition_u_tol=1e-7` so each detected boundary is actually bisected; keep the exact surface kappa and skip disabled. If counts or one-cell features still change, refine again only where needed.
+The `1.5e-5` follow-up at the same rho values, with `transition_u_tol=1e-7`, is summarized next.
+
+### Gate C follow-up — Delta = 0.001 at 1.5e-5
+
+The `1.5e-5` full scans preserve every same-orientation `3e-5` transition bracket and add 3, 6 and 5 additional topological islands at rho = 3.4, 3.8 and 4.0:
+
+| rho | kappa | 3e-5: gaps / transitions | 1.5e-5: gaps / transitions | 3e-5 brackets matched |
+| ---: | ---: | ---: | ---: | ---: |
+| 3.4 | `8.539241265e-7` | 19 / 40 | 22 / 46 | 40 / 40 |
+| 3.8 | `4.848009342e-7` | 15 / 32 | 21 / 44 | 32 / 32 |
+| 4.0 | `3.708997189e-7` | 15 / 32 | 20 / 42 | 32 / 32 |
+
+All 1.5e-5 transitions were bisected (44–46 edges per task) with a maximum physical-mu bracket width of `4.69e-7`; there were no predictions or exclusions. The additional islands each contain one baseline sample at this spacing, with refined boundary separations of about `6e-6` to `25e-6`. Thus the detected islands have nonzero width under the prescribed-kappa signature, but the full counts are still not converged: each halving continues to reveal new intervals. The high-rho drop is much smaller than at `6e-5` (the 1.5e-5 counts decrease from 22 at rho = 3.4 to 20 at rho = 4.0), but do not yet interpret that residual as converged physical behavior.
+
+**Next:** run a paired full-window batch at `7.5e-6` and `3.75e-6` for the same three rho values, retaining `transition_u_tol=1e-7`. This gives two finer grid spacings in one analysis cycle. Compare counts, all prior boundaries, and newly appearing islands; if either resolution still adds features, the count is not converged. The grids are full-window because newly found intervals are spread across mu; local refinement alone would not reveal further missed features.
 
 ### Gate D — test rho-Delta sampling at fixed prescribed kappa
 
