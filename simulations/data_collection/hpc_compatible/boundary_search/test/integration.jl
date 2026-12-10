@@ -173,7 +173,20 @@ end
                 right = 0.35 + 0.05 * fraction
                 left <= u <= right || (fraction >= 0.56 && 0.62 <= u <= 0.77) ? 0 : 1
             end
-            run = BoundarySearch.run_search(cfg)
+            run_ref = Ref{Any}(nothing)
+            open(joinpath(directory, "progress.log"), "w+") do log_io
+                redirect_stdout(log_io) do
+                    run_ref[] = BoundarySearch.run_search(cfg)
+                end
+                seekstart(log_io)
+                progress_log = read(log_io, String)
+                @test occursin("frontier started: frontier=1/4", progress_log)
+                @test occursin("frontier checkpoint saved: frontier=4/4", progress_log)
+                @test occursin("planned_points_eta_s=", progress_log)
+                @test occursin("onset probe started: probe=1/", progress_log)
+                @test occursin("onset probe complete: probe=1/", progress_log)
+            end
+            run = run_ref[]
             @test run.stop_reason == "completed"
             @test !isempty(run.onsets)
             @test all(row.status == "resolved" && row.value_hi-row.value_lo <= 0.025 for row in run.onsets)

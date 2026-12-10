@@ -16,7 +16,7 @@ Diagnostic tasks use the dedicated `runscripts/boundary_diagnostic_array.sbatch`
 
 The previous `array_task_config_uVarLTol.jl` run requested 32 CPUs and 24 hours. In the logs, planned slices of about 1,000,000 points took roughly 2–3 minutes, while slices of about 6,200,000 points took roughly 17–23 minutes. Thirteen available task logs ended with Slurm time-limit cancellations; task 14 was still progressing beyond 21 hours in the captured logs. That run used a 1,000,001-point baseline with scaling, whereas these diagnostic configs use 10,001 baseline points and a physical-mu spacing cap.
 
-Step 1 measured actual per-task wall times of about 14–37 seconds, including storage, for 10,001–114,166 baseline points. This supports a 15-minute default for one-Delta and short comparison jobs. Allow **2 hours** for the full-window and lower-Delta continuation arrays to cover onset probes and task-to-task variation. Override the default by adding `--time=02:00:00` after the config path in those submit commands. These are conservative wall-time caps, not expected runtimes. Override resources if your scheduler/account requires it, and compare actual `elapsed_seconds` and progress logs before expanding the allocations.
+Step 1 measured actual per-task wall times of about 14–37 seconds, including storage, for 10,001–114,166 baseline points. This supports a 15-minute default for one-Delta and short comparison jobs. The overnight Gate D Delta meshes later showed that adaptive onset refinement can make a multi-Delta task exceed even 1–2 hours. Therefore, a 2-hour allocation is **not** a safe general estimate for full-window or lower-Delta arrays; benchmark the exact config and inspect its progress logs before submitting a broad array.
 
 Load Julia 1.10.3 and submit from `simulations/data_collection/hpc_compatible/boundary_search`:
 
@@ -27,6 +27,8 @@ module load languages/julia/1.10.3
 The commands below use the repository's example `compute` partition and `phys030424` account. Replace those with the allocation for your cluster if needed. The helper creates `logs/` before submission. Do not edit a config after its Slurm array has been submitted.
 
 Each task writes its effective config, planned fixed values, slice summaries, transition tables and onset brackets below `runs/`. Diagnostic configs also write per-slice `point_results.csv`, `predictions.csv` and `excluded_intervals.csv`. Compact production outputs keep equivalent tables in JLD2.
+
+Slurm stdout is flushed as progress is written. Logs distinguish requested `frontier=i/N` slices from adaptive `onset_probe=k/budget` scans, show progress/throughput and ETA for the known planned points of the current slice, and report each probe's parent bracket, endpoint gap counts, unresolved bracket count, and width. This ETA is **not** a whole-run estimate: the number of adaptive probes depends on the gap-count changes discovered during the run. A root checkpoint is saved after each frontier and its associated onset refinement finishes, so it can lag the latest per-slice output while a frontier is still being refined; use the live log to diagnose that interval.
 
 ## 1. Check physical-mu resolution at a shared Delta
 
@@ -404,6 +406,8 @@ runscripts/submit_diagnostic_array.sh config/diagnostics/array_full_window_gate_
   --partition=compute --account=phys030424 --time=02:00:00
 ```
 
+**Time-limit warning:** the overnight 11-slice Delta diagnostics hit the 1-hour limit, and the 21-slice diagnostics hit the 2-hour limit. Their tasks had processed only the first few frontier Delta values because adaptive onset probes substantially increased the slice count. Do not submit the 61-rho provisional array with a 2-hour limit on the assumption it will finish; first stage/partition the work or revise the scan design, then verify that any efficiency change preserves the intended onset-resolution criterion.
+
 For a conservative reference, use compact storage, `kappa_mode=:mu0_surface`, and `skip_trivial_interiors=false`. A uniform `7.5e-6` spacing cap across every Delta slice is conservative but costly; benchmark a representative multi-Delta task before committing the full 61-rho array. Keep `Delta_onset_tol=0.001` and inspect pending onset brackets after the run. The original rho/Delta window and calibrated starting config are:
 
 ```bash
@@ -413,7 +417,31 @@ runscripts/submit_diagnostic_array.sh config/diagnostics/array_full_window_calib
 
 Monitor each task's `slice_summary.csv` and `onset_brackets.csv`; pending brackets mean the run did not fully resolve those frontiers. The `0.001` onset tolerance is retained because multi-count brackets continue to be refined to a single-count change by the search logic.
 
-## 5. Optional lower-Delta continuation
+## 5. High-resolution 61-rho full-window run
+
+The best-supported broad-sweep candidate is [`array_full_window_gate_d_highres_21delta.jl`](config/diagnostics/array_full_window_gate_d_highres_21delta.jl). It covers all 61 rho nodes from 4.0 down to 1.0 in steps of 0.05 and Delta from 1.0 to 0.001, with 21 requested exponential Delta frontiers. It keeps the prescribed `:mu0_surface` kappa, center-only observable (`x0_count=1`), enables `skip_trivial_interiors`, uses compact storage, `transition_u_tol=1e-7`, and `Delta_onset_tol=0.001`. It uses `mu_baseline_spacing_max=1.875e-6`: at the sampled Delta=0.001 anchors this matched the denser `9.375e-7` results, while resolving count changes missed at `7.5e-6`. This is the best tested cost/accuracy compromise so far, not a proof of convergence across the full rho-Delta plane; see [FINDINGS.md](FINDINGS.md).
+
+The configuration keeps the 10,001-point `u_baseline_points` seed; the physical-mu spacing cap raises the actual grid count as needed. It requests 24 evaluation workers. Keep `max_points_per_slice` at its default 1,000,000,000; this is a safety budget, not the resolution setting. Skipping remains experimental: the configured five audit points per excluded interval can miss an island narrower than the audit spacing, so treat this as the user's chosen efficiency tradeoff, not a guarantee that skipping can only improve accuracy.
+
+**Runtime estimate:** at 12 CPUs, a single Delta=0.001 full scan at the selected `1.875e-6` cap took about 15 minutes. At 24 CPUs, assuming a sublinear 1.6–1.8x speedup, that is roughly 8–10 minutes per comparable slice. The 21 requested frontiers alone therefore have a lower-bound cost of roughly 3–4 hours per rho task. Adaptive Delta-onset probes add substantial, data-dependent work: earlier 21-frontier tasks at the coarser `7.5e-6` cap already accumulated 21–39 extra probe slices while still incomplete at 2 hours. Skipping may reduce work, but its savings have not been benchmarked for this setup. Plan on roughly **8–18 hours per rho task** at 24 CPUs, with low confidence and some tasks potentially exceeding 24 hours.
+
+With all 61 tasks eligible to run concurrently, the idealized completion time is governed by the slowest task rather than 13 five-task waves: plan on **about 8–18 hours of execution after tasks start**, plus queue delay. The array requests 1,464 CPUs and, at 100 GB per task, up to 6.1 TB of memory; site/account limits or compute-node availability may still stagger starts or reduce throughput. Request 24 hours per task on the compute partition. The test partition's one-hour limit is unsuitable. There is no automatic restart after time-limit termination, so watch progress and checkpoints as the high-rho tasks start.
+
+From `boundary_search/`, verify the task count and submit the full array without a concurrency throttle. Descending rho order puts the most expensive high-rho tasks first (task 1 is rho=4.0; task 61 is rho=1.0):
+
+```bash
+module load languages/julia/1.10.3
+BOUNDARY_ARRAY_COUNT_ONLY=1 julia --project=. -e 'include("config/diagnostics/array_full_window_gate_d_highres_21delta.jl")'
+mkdir -p logs
+sbatch --array=1-61 --cpus-per-task=24 --time=24:00:00 --mem=75G \
+  --partition=compute --account=phys030424 \
+  runscripts/boundary_diagnostic_array.sbatch \
+  config/diagnostics/array_full_window_gate_d_highres_21delta.jl
+```
+
+Confirm that the compute partition and account can schedule the requested 61 × 24-CPU tasks and accept the 24-hour time and 100-GB-per-task memory request. If tasks run longer than 24 hours, they will be incomplete and cannot be resumed automatically.
+
+## 6. Optional lower-Delta continuation
 
 Run this separately after the original window has passed the resolution and kappa checks. It samples seven rho anchors from 1.05 to 4.0 over Delta = 0.001 to 0.0005:
 

@@ -209,7 +209,7 @@ function create_run_root(output_root, run_name)
 end
 
 function scan_slice(value, execution_id, cfg, ctx, predictions, exclusions, total,
-                    storage_total, stop_files, run_root; kind="frontier")
+                    storage_total, stop_files, run_root; kind="frontier", progress_context="")
     directory = joinpath(run_root, "slices", @sprintf("slice_%04d", execution_id))
     mkpath(directory)
     params = SliceSweep.physical_parameters(value, cfg, ctx.gamma, ctx.fixed_mu_critical)
@@ -250,6 +250,11 @@ function scan_slice(value, execution_id, cfg, ctx, predictions, exclusions, tota
     planned_progress_points = length(plan.points) + length(predicted_points)
     log_interval = progress_log_interval(planned_progress_points,
         get(cfg, :progress_log_every_points, nothing))
+    context = isempty(progress_context) ? "" : " $progress_context"
+    DynamicIO.logmsg("$kind scan started:$context execution_id=$execution_id " *
+        "$(SliceSweep.sweep_parameter(cfg))=$value, baseline_points=$(length(plan.points)), " *
+        "predicted_points=$(length(predicted_points)), planned_points=$planned_progress_points, " *
+        "exclusions=$(length(active_exclusions)), workers=$(min(Int(cfg[:n_eval_workers]), Threads.nthreads()))")
 
     function evaluate_many(points, stage; force=false)
         remaining = sort!(unique!(Float64[point for point in points if force || !haskey(samples, point)]))
@@ -279,10 +284,21 @@ function scan_slice(value, execution_id, cfg, ctx, predictions, exclusions, tota
                         samples[row.u] = row
                     end
                     if length(observations) % log_interval == 0
-                        progress = 100 * length(observations) / max(planned_progress_points, 1)
-                        DynamicIO.logmsg("$kind slice $execution_id ($(SliceSweep.sweep_parameter(cfg))=$value): " *
-                            "$point_stage progress $(length(observations))/$planned_progress_points points " *
-                            "($(round(progress; digits=1))%)")
+                        planned_points_completed = count(
+                            observation -> observation.stage in ("planned", "audit"), observations)
+                        progress = 100 * min(planned_points_completed, planned_progress_points) /
+                            max(planned_progress_points, 1)
+                        elapsed = max(time() - started, eps())
+                        rate = planned_points_completed / elapsed
+                        remaining_planned_points = max(planned_progress_points - planned_points_completed, 0)
+                        eta = point_stage in ("planned", "audit") && rate > 0 ?
+                            remaining_planned_points / rate : nothing
+                        eta_text = eta === nothing ? "n/a" : string(round(eta; digits=1))
+                        DynamicIO.logmsg("$kind scan progress:$context execution_id=$execution_id " *
+                            "stage=$point_stage planned_points=$planned_points_completed/$planned_progress_points " *
+                            "total_evaluations=$(length(observations)) " *
+                            "($(round(progress; digits=1))%), elapsed_s=$(round(elapsed; digits=1)), " *
+                            "rate_points_s=$(round(rate; digits=1)), planned_points_eta_s=$eta_text")
                     end
                 else
                     failure = outcome.error
@@ -378,6 +394,12 @@ function scan_slice(value, execution_id, cfg, ctx, predictions, exclusions, tota
         storage_total[] += storage_seconds
     end
     slice_result === nothing && error("Slice completed without producing a result")
+    DynamicIO.logmsg("$kind scan complete:$context execution_id=$execution_id " *
+        "$(SliceSweep.sweep_parameter(cfg))=$value, gaps=$(slice_result.gap_count), " *
+        "transitions=$(length(slice_result.transitions)), points=$(slice_result.n_points), " *
+        "baseline_points=$(slice_result.n_baseline), predictions=$(slice_result.n_predictions), " *
+        "exclusions=$(slice_result.n_exclusions), fallback=$(isempty(slice_result.fallback) ? "none" : slice_result.fallback), " *
+        "wall_s=$(round(time() - started; digits=1)), storage_s=$(round(storage_seconds; digits=1))")
     return merge(slice_result, (storage_seconds=storage_seconds, wall_seconds=time()-started))
 end
 
@@ -455,14 +477,25 @@ function run_search(cfg::Dict{Symbol,Any}; config_path="")
 
     try
         planned_values = SliceSweep.sweep_grid(cfg)
+        DynamicIO.logmsg("sweep started: parameter=$parameter, frontier_values=$(length(planned_values)), " *
+            "range=$(first(planned_values))..$(last(planned_values)), onset_tolerance=$tolerance, " *
+            "onset_probe_budget=$budget, mu_baseline_spacing_max=$(get(cfg, :mu_baseline_spacing_max, nothing)), " *
+            "transition_u_tol=$(cfg[:transition_u_tol])")
         for (planned_index, value) in enumerate(planned_values)
             check_stop(stop_files)
             execution_id += 1
+            frontier_started = time()
+            extra_before_frontier = extra
+            frontier_context = "frontier=$planned_index/$(length(planned_values))"
             predictions = predict_edges(tracks, value, length(results) + 1, cfg[:u_range], cfg)
             exclusions = previous !== nothing && cfg[:skip_trivial_interiors] ?
                 predicted_exclusions(predictions, previous.transitions, latest_ids, cfg, cfg[:u_range]) : []
+            previous_gap_count = previous === nothing ? "none" : string(previous.gap_count)
+            DynamicIO.logmsg("frontier started: $frontier_context execution_id=$execution_id " *
+                "$parameter=$value, previous_gaps=$previous_gap_count, predictions=$(length(predictions)), " *
+                "onset_probes_so_far=$extra/$budget")
             endpoint = scan_slice(value, execution_id, cfg, ctx, predictions, exclusions, total,
-                storage_seconds, stop_files, run_root)
+                storage_seconds, stop_files, run_root; progress_context=frontier_context)
             empty!(buffered)
             push!(buffered, endpoint)
             empty!(queue)
@@ -488,16 +521,38 @@ function run_search(cfg::Dict{Symbol,Any}; config_path="")
                 midpoint = left.sweep_value + (right.sweep_value - left.sweep_value) / 2
                 midpoint != left.sweep_value && midpoint != right.sweep_value || throw(SearchStop("onset_refinement_limit"))
                 execution_id += 1
+                probe_index = extra + 1
+                probe_started = time()
+                DynamicIO.logmsg("onset probe started: probe=$probe_index/$budget execution_id=$execution_id " *
+                    "$parameter=$midpoint, bracket=$(left.sweep_value)..$(right.sweep_value), " *
+                    "width=$bracket_width, endpoint_gaps=$(left.gap_count)->$(right.gap_count), " *
+                    "unresolved_before=$(length(queue))")
                 probe_predictions = predict_edges(tracks, midpoint, length(results) + 1, cfg[:u_range], cfg)
                 probe_exclusions = cfg[:skip_trivial_interiors] ?
                     predicted_exclusions(probe_predictions, previous.transitions, latest_ids, cfg, cfg[:u_range]) : []
                 probe = scan_slice(midpoint, execution_id, cfg, ctx, probe_predictions,
-                    probe_exclusions, total, storage_seconds, stop_files, run_root; kind="onset_probe")
+                    probe_exclusions, total, storage_seconds, stop_files, run_root;
+                    kind="onset_probe", progress_context="probe=$probe_index/$budget")
                 extra += 1
                 push!(buffered, probe)
                 popfirst!(queue)
-                left.gap_count != probe.gap_count && push!(queue, (left, probe))
-                probe.gap_count != right.gap_count && push!(queue, (probe, right))
+                left_changed = left.gap_count != probe.gap_count
+                right_changed = probe.gap_count != right.gap_count
+                left_changed && push!(queue, (left, probe))
+                right_changed && push!(queue, (probe, right))
+                widest_summary = if isempty(queue)
+                    "none"
+                else
+                    widths = [abs(upper.sweep_value - lower.sweep_value) for (lower, upper) in queue]
+                    widest_index = argmax(widths)
+                    lower, upper = queue[widest_index]
+                    "values=$(lower.sweep_value)..$(upper.sweep_value), " *
+                        "gaps=$(lower.gap_count)->$(upper.gap_count), width=$(widths[widest_index])"
+                end
+                DynamicIO.logmsg("onset probe complete: probe=$probe_index/$budget execution_id=$execution_id " *
+                    "$parameter=$midpoint, gaps=$(probe.gap_count), points=$(probe.n_points), " *
+                    "branches_added=$(Int(left_changed) + Int(right_changed)), unresolved=$(length(queue)), " *
+                    "widest_unresolved=[$widest_summary], elapsed_s=$(round(time() - probe_started; digits=1))")
                 if extra % onset_log_interval == 0 || isempty(queue) || extra == budget
                     if isempty(queue)
                         bracket_status = "no unresolved brackets"
@@ -523,10 +578,12 @@ function run_search(cfg::Dict{Symbol,Any}; config_path="")
             empty!(buffered)
             storage_seconds[] += save_run(run_root, cfg, ctx, results, boundaries, tracks, onsets,
                 pending, total[], extra, "in_progress", config_path)
-            DynamicIO.logmsg("planned slice $planned_index/$(length(planned_values)) " *
-                "($parameter=$value): gaps=$(endpoint.gap_count), points=$(endpoint.n_points), " *
-                "total_points=$(total[]), onset_probes=$extra/$budget, " *
-                "elapsed=$(round(endpoint.elapsed_seconds; digits=2))s")
+            DynamicIO.logmsg("frontier checkpoint saved: $frontier_context execution_id=$execution_id " *
+                "$parameter=$value, gaps=$(endpoint.gap_count), transitions=$(length(endpoint.transitions)), " *
+                "onset_probes_added=$(extra - extra_before_frontier), onset_probes_total=$extra/$budget, " *
+                "completed_frontiers=$planned_index/$(length(planned_values)), total_points=$(total[]), " *
+                "frontier_wall_s=$(round(time() - frontier_started; digits=1)), " *
+                "storage_total_s=$(round(storage_seconds[]; digits=1))")
         end
     catch err
         if err isa SearchStop

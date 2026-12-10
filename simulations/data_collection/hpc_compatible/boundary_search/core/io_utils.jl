@@ -26,6 +26,7 @@ end
 function logmsg(msg::AbstractString)
     ts = Dates.format(Dates.now(), "yyyy-mm-dd HH:MM:SS")
     println("[$ts] $msg")
+    flush(stdout)
 end
 
 function write_points_csv(points, out_path::String)
