@@ -15,9 +15,10 @@ HYBRID_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BOUNDARY_DIR="$(cd "$HYBRID_DIR/../boundary_search" && pwd)"
 cd "$HYBRID_DIR"
 
-set +u
-source /etc/profile
-set -u
+if ! type module >/dev/null 2>&1; then
+    echo "Lmod's module command is unavailable in this Slurm shell." >&2
+    exit 1
+fi
 module load languages/julia/1.10.3
 export JULIA_NUM_THREADS="${SLURM_CPUS_PER_TASK:-24}"
 export OPENBLAS_NUM_THREADS=1

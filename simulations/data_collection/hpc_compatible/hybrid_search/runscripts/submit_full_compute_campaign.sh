@@ -34,9 +34,10 @@ CAMPAIGN_ROOT="$(cd "$CAMPAIGN_ROOT" && pwd)"
 
 mkdir -p "$HYBRID_DIR/logs"
 cd "$HYBRID_DIR"
-set +u
-source /etc/profile
-set -u
+if ! type module >/dev/null 2>&1; then
+    echo "Lmod's module command is unavailable in this shell; initialize the cluster environment first." >&2
+    exit 1
+fi
 module load languages/julia/1.10.3
 
 if [[ "$ACTION" == "resume" && -f "$CAMPAIGN_ROOT/.active_job" ]]; then
