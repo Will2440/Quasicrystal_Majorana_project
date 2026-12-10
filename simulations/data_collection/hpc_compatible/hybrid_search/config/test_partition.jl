@@ -1,0 +1,66 @@
+boundary_dir = normpath(joinpath(@__DIR__, "..", "..", "boundary_search"))
+cfg = include(joinpath(boundary_dir, "config", "default_config.jl"))
+
+merge!(cfg, Dict{Symbol,Any}(
+    :run_name => "hybrid_test_partition",
+    :output_root => joinpath(@__DIR__, "..", "runs"),
+    :run_root_pointer_file => joinpath(@__DIR__, "..", "runs", "latest_run_root.txt"),
+    :global_stop_file => joinpath(@__DIR__, "..", "STOP_REQUESTED"),
+
+    :N => 64,
+    :sweep_parameter => :Delta,
+    :sweep_mode => :vary_t2,
+    :t1_fixed => 1.0,
+    :t2_fixed => 1.9,
+    :Delta => 0.2,
+    :Delta_start => 0.2,
+    :Delta_max => 0.1,
+    :n_Delta_slices => 3,
+    :Delta_spacing_mode => :log,
+    :Delta_onset_tol => 0.005,
+    :Delta_onset_max_extra_slices => 20,
+    :Delta_range => (0.2, 0.1),
+    :Delta_seed_count => 3,
+
+    :rho_range => (1.9, 2.1),
+    :rho_seed_count => 2,
+    :rho_max_step => 0.2,
+    :rho_boundary_tolerance => 0.02,
+    :rho_min_refinement_depth => 1,
+    :rho_max_refinement_depth => 4,
+    :max_rho_rows => 64,
+
+    :delta_audit_subdivisions => 1,
+    :delta_onset_budget => 20,
+    :u_range => (0.0, 1.2),
+    :u_baseline_points => 31,
+    :mu_baseline_spacing_max => 0.05,
+    :transition_u_tol => 2e-3,
+    :transition_max_refine_iters => 24,
+    :max_points_per_slice => 2_000,
+    :max_total_points => 100_000,
+
+    :kappa_mode => :two_delta_over_N,
+    :calc_invariant => true,
+    :calc_lowest_evals => false,
+    :x0_count => 1,
+    :skip_trivial_interiors => true,
+    :audit_points_per_interval => 2,
+    :q_skip_min_consecutive => 3,
+    :spectral_seed_window_factor => 1.0,
+    :spectral_seed_min_window => 1e-4,
+    :points_per_spectral_edge => 5,
+    :gap_label_p_range => -1:2,
+    :gap_label_q_max => 20,
+    :gap_label_tolerance => 1.5 / 64,
+    :gap_label_min_width => 1e-8,
+    :golden_ratio_priority_weight => 0.25,
+    :fibonacci_priority_weight => 0.25,
+
+    :n_eval_workers => 4,
+    :blas_threads => 1,
+    :progress_log_every_points => 10_000,
+    :storage_mode => :compact,
+))
+
+cfg

@@ -209,7 +209,8 @@ function create_run_root(output_root, run_name)
 end
 
 function scan_slice(value, execution_id, cfg, ctx, predictions, exclusions, total,
-                    storage_total, stop_files, run_root; kind="frontier", progress_context="")
+                    storage_total, stop_files, run_root; kind="frontier", progress_context="",
+                    spectral_seed_points=Float64[])
     directory = joinpath(run_root, "slices", @sprintf("slice_%04d", execution_id))
     mkpath(directory)
     params = SliceSweep.physical_parameters(value, cfg, ctx.gamma, ctx.fixed_mu_critical)
@@ -241,13 +242,20 @@ function scan_slice(value, execution_id, cfg, ctx, predictions, exclusions, tota
         append!(predicted_points, range(lower, upper; length=prediction_count))
     end
     filter!(point -> !any(interval -> interval[1] < point < interval[2], active_exclusions), predicted_points)
+    requested_seed_points = sort!(unique!(Float64[
+        point for point in spectral_seed_points
+        if isfinite(point) && cfg[:u_range][1] <= point <= cfg[:u_range][2]
+    ]))
+    seed_points = filter(point ->
+        !any(interval -> interval[1] < point < interval[2], active_exclusions),
+        requested_seed_points)
     prediction_rows = [(execution_id=execution_id, sweep_value=value, track_id=p.track_id, u=p.u,
         mu=p.u * params.mu_critical, phase_lo=p.orientation[1], phase_hi=p.orientation[2],
         band_half_width=p.band_half_width, confidence=p.confidence,
         source_last_seen=p.source_last_seen, source_history_length=p.source_history_length) for p in predictions]
     exclusion_rows = [(execution_id=execution_id, sweep_value=value, u_lo=interval[1], u_hi=interval[2],
         mu_lo=interval[1] * params.mu_critical, mu_hi=interval[2] * params.mu_critical) for interval in plan.exclusions]
-    planned_progress_points = length(plan.points) + length(predicted_points)
+    planned_progress_points = length(plan.points) + length(predicted_points) + length(seed_points)
     log_interval = progress_log_interval(planned_progress_points,
         get(cfg, :progress_log_every_points, nothing))
     context = isempty(progress_context) ? "" : " $progress_context"
@@ -328,8 +336,11 @@ function scan_slice(value, execution_id, cfg, ctx, predictions, exclusions, tota
             active_exclusions = Tuple{Float64,Float64}[]
             evaluate_many(plan_grid(cfg[:u_range], baseline_count, [], 0).points, "fallback_baseline"; force=true)
             evaluate_many(predicted_points, "planned")
+            evaluate_many(requested_seed_points, "spectral_seed")
         else
-            evaluate_many(vcat(plan.points, predicted_points), "planned")
+            evaluate_many(plan.points, "planned")
+            evaluate_many(predicted_points, "planned")
+            evaluate_many(seed_points, "spectral_seed")
         end
         if !isempty(active_exclusions)
             coarse = coarse_transitions()
@@ -385,6 +396,7 @@ function scan_slice(value, execution_id, cfg, ctx, predictions, exclusions, tota
                 params.t1; surface=ctx.kappa_surface), ";"),
             gap_count=gap_count, transitions=transitions, n_points=length(observations),
             n_baseline=length(plan.points), n_predictions=length(predictions),
+            n_spectral_seed_points=count(row -> row.stage == "spectral_seed", observations),
             n_exclusions=length(active_exclusions), fallback=fallback, elapsed_seconds=time()-started)
     finally
         storage_started = time()
@@ -398,6 +410,7 @@ function scan_slice(value, execution_id, cfg, ctx, predictions, exclusions, tota
         "$(SliceSweep.sweep_parameter(cfg))=$value, gaps=$(slice_result.gap_count), " *
         "transitions=$(length(slice_result.transitions)), points=$(slice_result.n_points), " *
         "baseline_points=$(slice_result.n_baseline), predictions=$(slice_result.n_predictions), " *
+        "spectral_seed_points=$(slice_result.n_spectral_seed_points), " *
         "exclusions=$(slice_result.n_exclusions), fallback=$(isempty(slice_result.fallback) ? "none" : slice_result.fallback), " *
         "wall_s=$(round(time() - started; digits=1)), storage_s=$(round(storage_seconds; digits=1))")
     return merge(slice_result, (storage_seconds=storage_seconds, wall_seconds=time()-started))

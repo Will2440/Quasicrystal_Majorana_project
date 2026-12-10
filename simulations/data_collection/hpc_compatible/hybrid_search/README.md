@@ -1,0 +1,79 @@
+# Hybrid rho-Delta boundary search
+
+This is a new, experimental search driver alongside `boundary_search/`. It reuses that runner's sequence selection, BdG/localiser physics, phase classifier, transition tracking, boundary refinement, audited exclusions, and compact JLD2 slice storage. The existing runner remains unchanged in its default mode; the only shared extension is an optional spectral-seed list accepted by its slice scanner.
+
+The hybrid search has two levels:
+
+1. **At each `(rho, Delta)` point**, calculate the exact normal-state spectrum at `Delta=0, mu=0`. Use positive eigenvalues as candidate positive-`mu` transition locations. The localiser still classifies every evaluated point and locates/refines actual finite-`Delta` transitions. The normal spectrum never supplies a phase label.
+2. **Across `(rho, Delta)`**, scan coarse Delta frontiers at rho rows, audit the Delta intervals, and bisect observed count changes until they are one-gap brackets or the configured onset budget is reached. Refine rho intervals when count profiles disagree, boundary curves depart from their linear midpoint prediction, or the maximum rho spacing requires it.
+
+The search is intentionally conservative about claims of completeness. A finite audit mesh cannot prove that equal-count endpoints hide no narrow pair of transitions. Unresolved multi-gap brackets, rho depth limits, and incomplete regions are recorded rather than treated as converged results.
+
+## Spectral guide and IDOS labels
+
+The zero-pairing normal Hamiltonian is tridiagonal for the hopping-chain model. `core/spectral_guide.jl` diagonalizes it as a `SymTridiagonal` matrix, avoiding a dense BdG diagonalization for guide data. For each normal-state gap, the guide computes the finite-size IDOS fraction `j/N` and searches for `p + q*phi`, recording the best label and residual. It uses the normal `N`-state spectrum, not the doubled BdG spectrum, so the IDOS normalization is explicit.
+
+This adapts the exact level-gap IDOS and parsimonious-label ideas in `simulations/data_processing/hofstadter_processing/idos/processing.jl`. It deliberately does not inherit that helper's superconducting-central-gap masking, merging, or `q` clamping. The Lorentzian-DOS route in `simulations/data_processing/boundary_processing/analyze_bdg_idos_gaps.jl` remains useful as an independent cross-check, but is not used to generate the exact normal-state guide.
+
+Candidate roots receive a symmetric set of local `mu` samples, with the window set by `spectral_seed_window_factor * Delta` (or `spectral_seed_min_window`, whichever is larger). These supplement—not replace—the physical-`mu` baseline grid. A window that is too narrow can miss finite-Delta shifts; increase it based on comparisons with full scans, not just on a good fit to the guide.
+
+### q-labelled exclusions
+
+The search only proposes a skipped `mu` interior when the prior scan has a bounded trivial interval whose center lies inside exactly one confidently labelled positive-energy normal-state gap. Both boundary tracks must also satisfy the existing transition tracker confidence rules, and the same track pair must retain the same `q` for `q_skip_min_consecutive` consecutive Delta frontiers. The existing slice scanner audits exclusions and falls back to a full baseline scan when the audit or boundary confirmation fails.
+
+If labels are ambiguous or a gap center lies outside a labelled spectral interval, that interval is not excluded. Set `skip_trivial_interiors=false` for a no-skip reference. Even with skipping enabled, audits and periodic full-scan comparisons remain necessary.
+
+## Rho-Delta adaptation
+
+The initial rho rows and Delta frontiers are controlled by the config. Each interval between Delta frontiers gets the requested number of extra audit points. Every observed change in bounded trivial-gap count is refined; a bracket is marked `resolved` only when its Delta width is within the existing `Delta_onset_tol` setting and the endpoint counts differ by exactly one. Multi-count brackets are recursively split; exhausted budgets are persisted as pending. `max_rho_rows` caps adaptive rho growth; hitting the cap records `rho_row_budget` in the run status instead of reporting a complete search.
+
+Rho refinement probes interval midpoints and measures:
+
+- count-profile anomalies at common Delta values;
+- deviation of observed onset positions from the linear midpoint prediction;
+- local ratios between adjacent boundary-family gradients relative to `1/phi`;
+- the distance between observed boundary-family counts and nearby Fibonacci numbers.
+
+The golden-ratio and Fibonacci metrics only affect which queued rho interval is explored next. They do **not** justify skipping a region, suppressing a midpoint scan, or asserting that a boundary belongs to a bundle. Bundle membership and Fibonacci multiplicities remain hypotheses to test against the output.
+
+## Outputs
+
+Each run creates a timestamped directory under `output_root`:
+
+- `point_summary.csv`: one record per evaluated `(rho, Delta)`, with gap count, actual point count, spectral-seed count, exclusions, and fallback status.
+- `resolved_delta_onsets.csv` and `pending_delta_onsets.csv`: one-gap onset brackets and unresolved brackets.
+- `rho_refinement.csv`: midpoint errors, geometric diagnostics, queue priority, and accept/refine/depth-limit decisions.
+- `normal_spectrum_rho_*.csv` and `spectral_gap_labels_rho_*.csv`: exact normal-state guide eigenvalues and finite-size IDOS labels.
+- `slices/slice_NNNN/slice_data.jld2`: localiser point results, predictions, proposed exclusions, and fallback metadata, using the existing compact-storage format.
+- `run_status.txt`: status, total localiser evaluations, rho rows, onset counts, and wall time.
+
+`STOP_REQUESTED` in the run directory or the configured global stop file stops further work; completed slice data and current summaries are retained.
+
+## Test-partition run
+
+`config/test_partition.jl` is a deliberately small end-to-end run: `N=64`, three initial Delta values with one audit subdivision per interval, rho range `1.9–2.1`, a 64-row adaptive cap, and a four-worker limit. This parameter window is chosen to exercise bounded trivial gaps as well as localiser transitions. The launcher requests one hour and 12 GB on the `test` partition. A local run of this exact config completed in 16.0 seconds with 17 rho rows, 35 resolved onset brackets, 43,693 localiser evaluations, and one q-certified interval exclusion; this is not an HPC timing guarantee, so the one-hour allocation remains appropriate for the first cluster run.
+
+From this directory:
+
+```bash
+mkdir -p logs
+sbatch runscripts/test_partition.sbatch
+```
+
+The launcher uses the boundary-search Julia project and the configured `languages/julia/1.10.3` module. To pass a different config:
+
+```bash
+sbatch runscripts/test_partition.sbatch /absolute/path/to/config.jl
+```
+
+The completed run path is written to `runs/latest_run_root.txt`. Please retain that run directory and return it (or its compact archive plus the Slurm output/error logs) for provisional validation before scaling to the compute partition. The current Slurm account directive follows the existing boundary-search scripts; change it if the test account differs.
+
+## Local checks
+
+From `boundary_search/`, using the project Julia environment:
+
+```bash
+julia --project=. ../hybrid_search/test/runtests.jl
+```
+
+The tests compare the normal-state spectrum to the zero-pairing BdG spectrum, exercise IDOS labelling and seed generation, and run a small localiser-backed grid through output generation.
