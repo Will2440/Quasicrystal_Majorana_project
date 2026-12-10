@@ -8,9 +8,11 @@ function resolve_run(path)
     if isdir(path)
         return abspath(path)
     elseif isfile(path)
-        run_root = abspath(strip(read(path, String)))
-        isdir(run_root) || error("Run pointer does not resolve to a directory: $path")
-        return run_root
+        pointed_root = strip(read(path, String))
+        isdir(pointed_root) && return abspath(pointed_root)
+        local_copy = joinpath(dirname(abspath(path)), basename(normpath(pointed_root)))
+        isdir(local_copy) && return local_copy
+        error("Run pointer does not resolve to a directory locally: $path")
     end
     error("Run directory or pointer file not found: $path")
 end

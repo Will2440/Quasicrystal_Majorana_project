@@ -84,6 +84,19 @@ end
             @test pilot_cfg[:max_rho_rows] == 4
             @test Hybrid.HybridAdaptiveSearch.validate_config(pilot_cfg) == pilot_cfg
         end
+        for config_name in (
+            "n500_final_diagnostic_guided.jl",
+            "n500_final_diagnostic_no_skip.jl",
+            "n500_final_diagnostic_dense_reference.jl",
+        )
+            diagnostic_cfg = include(joinpath(@__DIR__, "..", "config", config_name))
+            @test diagnostic_cfg[:N] == 500
+            @test diagnostic_cfg[:rho_range] == (2.099, 2.1)
+            @test diagnostic_cfg[:Delta_seed_count] == 4
+            @test diagnostic_cfg[:mu_baseline_spacing_max] == 0.01
+            @test diagnostic_cfg[:max_total_points] == 100_000
+            @test Hybrid.HybridAdaptiveSearch.validate_config(diagnostic_cfg) == diagnostic_cfg
+        end
         invalid_cfg = copy(cfg)
         invalid_cfg[:max_rho_rows] = invalid_cfg[:rho_seed_count] - 1
         @test_throws ErrorException Hybrid.HybridAdaptiveSearch.validate_config(invalid_cfg)

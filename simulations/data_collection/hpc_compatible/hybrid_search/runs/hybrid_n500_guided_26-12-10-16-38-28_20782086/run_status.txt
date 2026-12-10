@@ -1,0 +1,6 @@
+status=point_budget
+total_localizer_points=30000
+wall_seconds=53.566685914993286
+rho_rows=2
+resolved_delta_onsets=3
+pending_delta_onsets=0

@@ -1,0 +1,1 @@
+/user/work/hb21877/Quasicrystal_Majorana_project/simulations/data_collection/hpc_compatible/hybrid_search/config/../runs/hybrid_test_partition_26-12-10-15-36-25_20780980
