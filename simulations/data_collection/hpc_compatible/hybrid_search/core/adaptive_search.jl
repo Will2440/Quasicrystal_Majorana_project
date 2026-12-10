@@ -8,7 +8,8 @@ using Statistics
 using ..HybridSpectralGuide
 using ..BoundarySearch
 
-export validate_config, run_search
+export validate_config, run_search, make_delta_grid, make_rho_grid,
+    plan_rho_refinement_round
 
 const GOLDEN_RATIO = (1 + sqrt(5)) / 2
 const FIBONACCI_COUNTS = (1, 1, 2, 3, 5, 8, 13, 21, 34)
@@ -66,8 +67,11 @@ function make_delta_grid(cfg)
         exp.(range(log(start), log(stop); length=count))
     elseif spacing == :linear
         collect(range(start, stop; length=count))
+    elseif spacing == :exponential
+        BoundarySearch.SliceSearch.build_delta_grid(start, stop, count, spacing;
+            concentration=get(cfg, :Delta_exponential_concentration, 4.0))
     else
-        error("Delta_spacing_mode must be :linear or :log")
+        error("Delta_spacing_mode must be :linear, :log, or :exponential")
     end
     subdivisions = Int(cfg[:delta_audit_subdivisions])
     audited = copy(base)
@@ -75,7 +79,7 @@ function make_delta_grid(cfg)
         left, right = base[index], base[index + 1]
         for subindex in 1:subdivisions
             fraction = subindex / (subdivisions + 1)
-            value = spacing == :log ?
+            value = spacing == :log || spacing == :exponential ?
                 exp(log(left) + fraction * (log(right) - log(left))) :
                 left + fraction * (right - left)
             push!(audited, value)
@@ -85,6 +89,14 @@ function make_delta_grid(cfg)
 end
 
 function make_rho_grid(cfg)
+    if haskey(cfg, :array_metadata)
+        metadata = cfg[:array_metadata]
+        metadata.parameter == :rho ||
+            error("Hybrid rho-array tasks require array_metadata.parameter=:rho")
+        1 <= metadata.task_id <= length(metadata.values) ||
+            error("Hybrid rho-array task ID is outside its planned values")
+        return [Float64(metadata.values[metadata.task_id])]
+    end
     lo, hi = Float64.(cfg[:rho_range])
     return collect(range(lo, hi; length=Int(cfg[:rho_seed_count])))
 end
@@ -327,6 +339,74 @@ function boundary_curve_metrics(left, middle, right, base_deltas)
         n_boundary_families=length(all_keys))
 end
 
+function assess_rho_interval(left_rho, middle_rho, right_rho, depth,
+                             rho_rows, cfg, initial_deltas)
+    width = right_rho - left_rho
+    metrics = boundary_curve_metrics(rho_rows[left_rho], rho_rows[middle_rho],
+        rho_rows[right_rho], initial_deltas)
+    needs_split = width > cfg[:rho_max_step] ||
+        depth < cfg[:rho_min_refinement_depth] ||
+        metrics.profile_anomaly ||
+        metrics.curve_error > cfg[:rho_boundary_tolerance]
+    golden_priority = ismissing(metrics.golden_ratio_log_error) ? 0.0 :
+        cfg[:golden_ratio_priority_weight] * metrics.golden_ratio_log_error
+    fibonacci_priority = ismissing(metrics.fibonacci_bundle_size_error) ? 0.0 :
+        cfg[:fibonacci_priority_weight] * metrics.fibonacci_bundle_size_error
+    priority = max(width / cfg[:rho_max_step], metrics.curve_error /
+        max(cfg[:rho_boundary_tolerance], eps(Float64))) +
+        golden_priority + fibonacci_priority
+    decision = (rho_lo=left_rho, rho_mid=middle_rho, rho_hi=right_rho,
+        depth=depth, width=width, profile_anomaly=metrics.profile_anomaly,
+        boundary_curve_error=metrics.curve_error,
+        golden_ratio_log_error=metrics.golden_ratio_log_error,
+        fibonacci_bundle_size_error=metrics.fibonacci_bundle_size_error,
+        boundary_families=metrics.n_boundary_families,
+        action=needs_split ? "refine" : "accept", priority=priority)
+    children = NamedTuple[]
+    if needs_split && depth < cfg[:rho_max_refinement_depth]
+        child_depth = depth + 1
+        midpoint = middle_rho
+        push!(children,
+            (rho=left_rho + (midpoint - left_rho) / 2, depth=child_depth,
+                rho_lo=left_rho, rho_hi=midpoint,
+                priority=priority + (midpoint - left_rho) / cfg[:rho_max_step]),
+            (rho=midpoint + (right_rho - midpoint) / 2, depth=child_depth,
+                rho_lo=midpoint, rho_hi=right_rho,
+                priority=priority + (right_rho - midpoint) / cfg[:rho_max_step]))
+    elseif needs_split
+        push!(children, (rho_lo=left_rho, rho_mid=middle_rho, rho_hi=right_rho,
+            depth=depth, width=width, profile_anomaly=metrics.profile_anomaly,
+            boundary_curve_error=metrics.curve_error,
+            golden_ratio_log_error=metrics.golden_ratio_log_error,
+            fibonacci_bundle_size_error=metrics.fibonacci_bundle_size_error,
+            boundary_families=metrics.n_boundary_families,
+            action="depth_limit", priority=priority))
+    end
+    return decision, children
+end
+
+function plan_rho_refinement_round(rho_rows, tasks, cfg, initial_deltas)
+    decisions = NamedTuple[]
+    next_tasks = NamedTuple[]
+    ordered_tasks = sort!(collect(tasks); by=task -> task.priority, rev=true)
+    for task in ordered_tasks
+        all(haskey(rho_rows, rho) for rho in (task.rho_lo, task.rho, task.rho_hi)) ||
+            error("Rho refinement task $(task.rho) is missing a completed parent row")
+        decision, children = assess_rho_interval(task.rho_lo, task.rho,
+            task.rho_hi, task.depth, rho_rows, cfg, initial_deltas)
+        push!(decisions, decision)
+        for child in children
+            if haskey(child, :action)
+                push!(decisions, child)
+            else
+                push!(next_tasks, child)
+            end
+        end
+    end
+    sort!(next_tasks; by=task -> task.priority, rev=true)
+    return decisions, next_tasks
+end
+
 function refine_rho_grid!(rho_rows, cfg, initial_deltas, next_execution,
                           totals, stop_files, run_root, ctx, started)
     ordered_rhos = sort!(collect(keys(rho_rows)))
@@ -359,43 +439,16 @@ function refine_rho_grid!(rho_rows, cfg, initial_deltas, next_execution,
             write_results(run_root, rho_rows, decisions, "in_progress",
                 totals.points[], time() - started)
         end
-        middle = rho_rows[midpoint]
-        metrics = boundary_curve_metrics(rho_rows[left_rho], middle,
-            rho_rows[right_rho], initial_deltas)
-        max_step = cfg[:rho_max_step]
-        needs_split = width > max_step ||
-            interval.depth < cfg[:rho_min_refinement_depth] ||
-            metrics.profile_anomaly ||
-            metrics.curve_error > cfg[:rho_boundary_tolerance]
-        golden_priority = ismissing(metrics.golden_ratio_log_error) ? 0.0 :
-            cfg[:golden_ratio_priority_weight] * metrics.golden_ratio_log_error
-        fibonacci_priority = ismissing(metrics.fibonacci_bundle_size_error) ? 0.0 :
-            cfg[:fibonacci_priority_weight] * metrics.fibonacci_bundle_size_error
-        priority = max(width / max_step, metrics.curve_error /
-            max(cfg[:rho_boundary_tolerance], eps(Float64))) +
-            golden_priority + fibonacci_priority
-        push!(decisions, (rho_lo=left_rho, rho_mid=midpoint, rho_hi=right_rho,
-            depth=interval.depth, width=width, profile_anomaly=metrics.profile_anomaly,
-            boundary_curve_error=metrics.curve_error,
-            golden_ratio_log_error=metrics.golden_ratio_log_error,
-            fibonacci_bundle_size_error=metrics.fibonacci_bundle_size_error,
-            boundary_families=metrics.n_boundary_families,
-            action=needs_split ? "refine" : "accept", priority=priority))
-        if needs_split && interval.depth < cfg[:rho_max_refinement_depth]
-            child_depth = interval.depth + 1
-            push!(queue,
-                (left=left_rho, right=midpoint, depth=child_depth,
-                    priority=priority + (midpoint - left_rho) / max_step),
-                (left=midpoint, right=right_rho, depth=child_depth,
-                    priority=priority + (right_rho - midpoint) / max_step))
-        elseif needs_split
-            push!(decisions, (rho_lo=left_rho, rho_mid=midpoint, rho_hi=right_rho,
-                depth=interval.depth, width=width, profile_anomaly=metrics.profile_anomaly,
-                boundary_curve_error=metrics.curve_error,
-                golden_ratio_log_error=metrics.golden_ratio_log_error,
-                fibonacci_bundle_size_error=metrics.fibonacci_bundle_size_error,
-                boundary_families=metrics.n_boundary_families,
-                action="depth_limit", priority=priority))
+        decision, children = assess_rho_interval(left_rho, midpoint, right_rho,
+            interval.depth, rho_rows, cfg, initial_deltas)
+        push!(decisions, decision)
+        for child in children
+            if haskey(child, :action)
+                push!(decisions, child)
+            else
+                push!(queue, (left=child.rho_lo, right=child.rho_hi,
+                    depth=child.depth, priority=child.priority))
+            end
         end
     end
     return decisions, next_execution[]

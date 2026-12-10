@@ -8,6 +8,7 @@ const ROOT = @__DIR__
 const BOUNDARY_SEARCH_DIR = normpath(joinpath(ROOT, "..", "boundary_search"))
 
 include(joinpath(BOUNDARY_SEARCH_DIR, "master.jl"))
+include(joinpath(BOUNDARY_SEARCH_DIR, "core", "array_config.jl"))
 include(joinpath(ROOT, "core", "spectral_guide.jl"))
 include(joinpath(ROOT, "core", "adaptive_search.jl"))
 

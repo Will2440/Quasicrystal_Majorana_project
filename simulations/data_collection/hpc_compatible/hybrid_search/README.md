@@ -97,15 +97,17 @@ julia --project=../boundary_search analysis/compare_n500_pilots.jl \
 
 The comparison reports common-point gap/transition mismatches, resolved-onset overlap, pending brackets, and rho depth limits. Treat missing adaptive points or any disagreement as a reason to inspect the individual CSV/JLD2 slices before scaling up.
 
-## Final focused N=500 diagnostic
+## Historical focused N=500 diagnostic (not a full-resolution gate)
 
-The earlier N=500 pilot exposed a narrow phase island near `rho=2.1, Delta=0.1` that the coarse no-skip grid missed. Before launching a long full-scope run, use the three `config/n500_final_diagnostic_*.jl` configs. They hold rho close to `2.1`, use four Delta frontiers, and apply a maximum physical-mu baseline spacing of `0.01` in all modes:
+The earlier N=500 pilot exposed a narrow phase island near `rho=2.1, Delta=0.1` that the coarse no-skip grid missed. The `config/n500_final_diagnostic_*.jl` configs are retained as historical focused diagnostics, but they are **not** a full-resolution convergence gate: their physical-mu spacing is `0.01`, and their inherited kappa setting is not the prescribed `:mu0_surface` mode. Do not use agreement among these three modes as evidence that the full parameter space is converged.
+
+They hold rho close to `2.1`, use five Delta frontiers plus one audit point between each frontier, and compare:
 
 1. guided: spectral seeds and q-certified skipping enabled;
 2. no-skip: spectral seeds enabled, q-certified skipping disabled;
 3. dense reference: both optimizations disabled.
 
-The work budget is raised to 100,000 localiser points and the rho window is narrow; each job still uses the one-hour test-partition launcher. Submit sequentially and inspect the saved run status after each:
+The configs allow the complete depth-3 rho refinement: 17 rows maximum, with the minimum depth also set to 3 so the narrow rho window is sampled uniformly. Each rho row gets up to 32 Delta-onset probes. With the existing 2,000-point per-slice cap, the worst-case configured workload is about 1.4 million localiser evaluations; the 1.5-million global budget leaves headroom. Each job still uses the one-hour test-partition launcher. Submit sequentially and inspect the saved run status after each:
 
 ```bash
 sbatch runscripts/test_partition.sbatch config/n500_final_diagnostic_guided.jl
@@ -122,7 +124,49 @@ julia --project=../boundary_search analysis/compare_n500_pilots.jl \
   runs/latest_n500_final_dense_reference.txt
 ```
 
-Do not proceed to full scope if any run hits a point/rho budget, if the modes disagree on common-point counts or transitions, or if onset brackets are pending or not one-gap brackets. Inspect the q-exclusion audit and Slurm memory accounting as well. A clean result supports the next staged full-range run; it is still not a mathematical proof of exhaustive coverage.
+These runs remain useful for checking the guide and skip behavior on the narrow window, but a clean result does not establish fine-mu convergence or validate the kappa prescription.
+
+## Full-scope N=500 staged compute campaign
+
+The production-oriented workflow is a persistent sequence of rho-array rounds, not one monolithic job. Each array task computes one rho row (the Delta sweep and its one-gap onset refinement), then saves its normal hybrid-search outputs under the campaign directory. Once a round has finished, `resume` verifies its rows and either resubmits only unfinished rho tasks or writes and submits the next adaptive rho-midpoint round. A later shell session or login can continue the same campaign by using its directory.
+
+The default setup uses the prescribed `:mu0_surface` kappa mode from `boundary_search/data/kappa_mu0_surface_N500.csv`, 61 initial rho anchors from 1 to 4, 21 exponentially spaced Delta frontiers from 1 to 0.001, and a maximum physical-mu baseline spacing of `1.875e-6`. It uses the calibrated N=500 surface as-is; it does not tune kappa to maximize gap counts. Delta onsets must be one-gap brackets no wider than `0.001`, with a per-row onset budget of 10,000. Rho refinement uses the existing profile and boundary-curve criteria, samples at least one midpoint level, permits depth 3, and caps the campaign at 1,000 rho rows.
+
+Each rho task requests 24 CPUs, 64 GB, and 18 hours. This follows the existing high-resolution per-rho estimate of roughly 8–18 hours at 24 CPUs; hybrid overhead and cluster variability mean that 18 hours is a target allocation, not a completion guarantee. The array concurrency defaults to five tasks (120 CPUs and up to 320 GB allocated concurrently); adjust it to the compute partition and account limits with `HYBRID_ARRAY_CONCURRENCY`. A full round can therefore take multiple waves and days. The stage boundary is deliberately resumable rather than pretending the whole campaign will finish within one 18-hour allocation.
+
+From `hybrid_search/`, start a new campaign:
+
+```bash
+runscripts/submit_full_compute_campaign.sh start runs/n500_surface_campaign
+```
+
+After the submitted array has fully left the queue, continue or recover the campaign with the same command:
+
+```bash
+runscripts/submit_full_compute_campaign.sh resume runs/n500_surface_campaign
+```
+
+`resume` refuses to run while the last submitted array is still queued/running. It only advances after every task in the current round has `status=completed`, has no pending Delta onset, and has valid one-gap resolved onsets. If the time limit interrupted a rho task, only that rho value is resubmitted. Its partial run directory is preserved, and the retry writes to a new array output directory; an interrupted rho row restarts from the beginning rather than restoring its in-memory transition-tracking state. Completed rho rows are not recomputed. Check progress at any time with:
+
+```bash
+runscripts/submit_full_compute_campaign.sh status runs/n500_surface_campaign
+```
+
+The campaign manifest stores the config digest and essential parameters. Keep the config and kappa environment unchanged when resuming; a changed config must start a new campaign. `campaign_status.txt`, each `round_NNN/stage_status.txt`, the task manifests, and `rho_refinement_round.csv` record completion and any rho `depth_limit` intervals. A campaign that reaches depth limits is reported as `completed_with_depth_limits`, not as fully rho-converged. Increase the rho depth/row budget in a new campaign if those intervals require further study. Do not remove the campaign directory between stages.
+
+Kappa fallbacks are explicit and use separate campaign directories:
+
+```bash
+HYBRID_KAPPA_MODE=two_delta_over_N \
+  runscripts/submit_full_compute_campaign.sh start runs/n500_two_delta_campaign
+
+HYBRID_KAPPA_MODE=fixed HYBRID_KAPPA_FIXED=1e-5 \
+  runscripts/submit_full_compute_campaign.sh start runs/n500_fixed_kappa_campaign
+```
+
+The mode and fixed value are recorded in the campaign manifest and must be repeated unchanged for every `resume` or `status` command. The alternative modes are comparison options; `:mu0_surface` remains the prescribed default. The Slurm partition and account directives in `runscripts/full_compute_rho_array.sbatch` mirror existing repository examples and may need adjustment for the user's compute allocation.
+
+If `pending_delta_onsets.csv` is nonempty for a completed rho task, the planner stops instead of advancing or silently accepting it. Increase the onset/point budgets in a new campaign configuration before continuing. Slurm logs are in `logs/hybrid_full_<array>_<task>.out/.err`; per-rho summaries, onsets, status and compact slice data are under `runs/n500_surface_campaign/round_NNN/outputs/`.
 
 ## Local checks
 

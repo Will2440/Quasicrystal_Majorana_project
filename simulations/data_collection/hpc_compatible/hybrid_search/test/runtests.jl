@@ -68,6 +68,74 @@ end
         predictions, [left, right], [11, 12], history, cfg, (0.0, 1.0)))
 end
 
+@testset "Staged rho campaign planning" begin
+    Adaptive = Hybrid.HybridAdaptiveSearch
+    full_cfg = withenv("HYBRID_KAPPA_MODE" => "mu0_surface",
+                       "HYBRID_KAPPA_FIXED" => "1e-5") do
+        include(joinpath(@__DIR__, "..", "config", "n500_full_compute_base.jl"))
+    end
+    @test full_cfg[:N] == 500
+    @test full_cfg[:kappa_mode] == :mu0_surface
+    @test full_cfg[:rho_seed_count] == 61
+    @test full_cfg[:Delta_seed_count] == 21
+    @test full_cfg[:mu_baseline_spacing_max] == 1.875e-6
+    @test full_cfg[:n_eval_workers] == 24
+    @test Adaptive.validate_config(full_cfg) == full_cfg
+    @test Hybrid.BoundarySearch.validate_config(full_cfg) == full_cfg
+    for (mode, fixed) in (("two_delta_over_N", "1e-5"), ("fixed", "2.5e-5"))
+        fallback_cfg = withenv("HYBRID_KAPPA_MODE" => mode,
+            "HYBRID_KAPPA_FIXED" => fixed) do
+            include(joinpath(@__DIR__, "..", "config", "n500_full_compute_base.jl"))
+        end
+        @test fallback_cfg[:kappa_mode] == Symbol(mode)
+        @test Adaptive.validate_config(fallback_cfg) == fallback_cfg
+        @test Hybrid.BoundarySearch.validate_config(fallback_cfg) == fallback_cfg
+    end
+
+    delta_cfg = Dict{Symbol,Any}(
+        :Delta_range => (1.0, 0.001), :Delta_seed_count => 21,
+        :Delta_spacing_mode => :exponential,
+        :Delta_exponential_concentration => 4.0,
+        :delta_audit_subdivisions => 0,
+    )
+    delta_grid = Adaptive.make_delta_grid(delta_cfg)
+    @test length(delta_grid) == 21
+    @test first(delta_grid) == 1.0
+    @test last(delta_grid) ≈ 0.001
+    @test issorted(delta_grid; rev=true)
+
+    array_cfg = copy(full_cfg)
+    array_cfg[:array_metadata] = (parameter=:rho, values=[1.0, 1.5, 2.0],
+        task_id=2, array_id="123")
+    @test Adaptive.make_rho_grid(array_cfg) == [1.5]
+    array_cfg[:array_metadata] = (parameter=:Delta, values=[0.1],
+        task_id=1, array_id="123")
+    @test_throws ErrorException Adaptive.make_rho_grid(array_cfg)
+
+    accepted_cfg = Dict{Symbol,Any}(
+        :rho_max_step => 1.0, :rho_min_refinement_depth => 0,
+        :rho_max_refinement_depth => 2, :rho_boundary_tolerance => 0.01,
+        :golden_ratio_priority_weight => 0.25,
+        :fibonacci_priority_weight => 0.25,
+    )
+    row(rho, count) = (rho=rho,
+        observations=Dict(0.1 => (Delta=0.1, gap_count=count)),
+        onsets=NamedTuple[])
+    rows = Dict(1.0 => row(1.0, 2), 1.5 => row(1.5, 2), 2.0 => row(2.0, 2))
+    interval = [(rho=1.5, depth=0, rho_lo=1.0, rho_hi=2.0, priority=1.0)]
+    decisions, next_tasks = Adaptive.plan_rho_refinement_round(
+        rows, interval, accepted_cfg, [0.1])
+    @test only(decisions).action == "accept"
+    @test isempty(next_tasks)
+
+    rows[1.5] = row(1.5, 3)
+    decisions, next_tasks = Adaptive.plan_rho_refinement_round(
+        rows, interval, accepted_cfg, [0.1])
+    @test first(decisions).profile_anomaly
+    @test first(decisions).action == "refine"
+    @test sort([task.rho for task in next_tasks]) == [1.25, 1.75]
+end
+
 @testset "Small hybrid search smoke test" begin
     mktempdir() do directory
         cfg = include(joinpath(@__DIR__, "..", "config", "test_partition.jl"))
@@ -92,9 +160,14 @@ end
             diagnostic_cfg = include(joinpath(@__DIR__, "..", "config", config_name))
             @test diagnostic_cfg[:N] == 500
             @test diagnostic_cfg[:rho_range] == (2.099, 2.1)
-            @test diagnostic_cfg[:Delta_seed_count] == 4
+            @test diagnostic_cfg[:Delta_seed_count] == 5
+            @test diagnostic_cfg[:delta_audit_subdivisions] == 1
+            @test diagnostic_cfg[:delta_onset_budget] == 32
+            @test diagnostic_cfg[:rho_min_refinement_depth] == 3
+            @test diagnostic_cfg[:rho_max_refinement_depth] == 3
             @test diagnostic_cfg[:mu_baseline_spacing_max] == 0.01
-            @test diagnostic_cfg[:max_total_points] == 100_000
+            @test diagnostic_cfg[:max_total_points] == 1_500_000
+            @test diagnostic_cfg[:max_rho_rows] == 17
             @test Hybrid.HybridAdaptiveSearch.validate_config(diagnostic_cfg) == diagnostic_cfg
         end
         invalid_cfg = copy(cfg)
