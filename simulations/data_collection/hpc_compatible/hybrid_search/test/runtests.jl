@@ -29,6 +29,18 @@ const Spectral = Hybrid.HybridSpectralGuide
     @test !isempty(seeds)
     @test issorted(seeds)
     @test all(seed -> 0.0 <= seed <= 1.0, seeds)
+    seed_cfg = Dict{Symbol,Any}(
+        :use_spectral_seeds => true,
+        :u_range => (0.0, 1.0),
+        :spectral_seed_window_factor => 1.0,
+        :spectral_seed_min_window => 0.0,
+        :points_per_spectral_edge => 5,
+    )
+    @test !isempty(Hybrid.HybridAdaptiveSearch.spectral_seed_points(
+        seed_cfg, normal, 2.0, 0.05))
+    seed_cfg[:use_spectral_seeds] = false
+    @test isempty(Hybrid.HybridAdaptiveSearch.spectral_seed_points(
+        seed_cfg, normal, 2.0, 0.05))
     @test_throws ArgumentError Spectral.spectral_mu_seeds(
         normal, 2.0, 0.05, (0.0, 1.0); points_per_edge=4)
 end
@@ -59,8 +71,24 @@ end
 @testset "Small hybrid search smoke test" begin
     mktempdir() do directory
         cfg = include(joinpath(@__DIR__, "..", "config", "test_partition.jl"))
+        for (config_name, skip, seeds, baseline_points) in (
+            ("n500_pilot_guided.jl", true, true, 31),
+            ("n500_pilot_no_skip.jl", false, true, 31),
+            ("n500_pilot_dense_reference.jl", false, false, 121),
+        )
+            pilot_cfg = include(joinpath(@__DIR__, "..", "config", config_name))
+            @test pilot_cfg[:N] == 500
+            @test pilot_cfg[:skip_trivial_interiors] == skip
+            @test pilot_cfg[:use_spectral_seeds] == seeds
+            @test pilot_cfg[:u_baseline_points] == baseline_points
+            @test pilot_cfg[:max_rho_rows] == 4
+            @test Hybrid.HybridAdaptiveSearch.validate_config(pilot_cfg) == pilot_cfg
+        end
         invalid_cfg = copy(cfg)
         invalid_cfg[:max_rho_rows] = invalid_cfg[:rho_seed_count] - 1
+        @test_throws ErrorException Hybrid.HybridAdaptiveSearch.validate_config(invalid_cfg)
+        invalid_cfg = copy(cfg)
+        invalid_cfg[:use_spectral_seeds] = "true"
         @test_throws ErrorException Hybrid.HybridAdaptiveSearch.validate_config(invalid_cfg)
         cfg[:N] = 32
         cfg[:rho_range] = (1.99, 2.01)

@@ -14,6 +14,8 @@ const GOLDEN_RATIO = (1 + sqrt(5)) / 2
 const FIBONACCI_COUNTS = (1, 1, 2, 3, 5, 8, 13, 21, 34)
 
 function validate_config(cfg::Dict{Symbol,Any})
+    get(cfg, :use_spectral_seeds, true) isa Bool ||
+        error("use_spectral_seeds must be a Bool")
     for key in (:rho_range, :Delta_range)
         bounds = Float64.(cfg[key])
         length(bounds) == 2 && all(isfinite, bounds) && bounds[1] > 0 && bounds[2] > 0 ||
@@ -178,17 +180,22 @@ function scan_point!(rho, delta, execution_id, cfg, ctx, eigenvalues,
                      spectral_gaps, predictions, exclusions, totals, stop_files, run_root)
     point_cfg, t1, t2 = parameter_config(cfg, rho, delta)
     mu_critical = BoundarySearch.DynamicBandwidth.mu_critical_estimate(ctx.gamma, t1, t2)
-    seed_points = HybridSpectralGuide.spectral_mu_seeds(
-        eigenvalues, mu_critical, delta, cfg[:u_range];
-        window_factor=cfg[:spectral_seed_window_factor],
-        minimum_window=cfg[:spectral_seed_min_window],
-        points_per_edge=cfg[:points_per_spectral_edge])
+    seed_points = spectral_seed_points(cfg, eigenvalues, mu_critical, delta)
     return BoundarySearch.scan_slice(
         Float64(delta), execution_id, point_cfg, ctx, predictions, exclusions,
         totals.points, totals.storage, stop_files, run_root;
         kind="hybrid_grid",
         progress_context="rho=$rho Delta=$delta",
         spectral_seed_points=seed_points)
+end
+
+function spectral_seed_points(cfg, eigenvalues, mu_critical, delta)
+    get(cfg, :use_spectral_seeds, true) || return Float64[]
+    return HybridSpectralGuide.spectral_mu_seeds(
+        eigenvalues, mu_critical, delta, cfg[:u_range];
+        window_factor=cfg[:spectral_seed_window_factor],
+        minimum_window=cfg[:spectral_seed_min_window],
+        points_per_edge=cfg[:points_per_spectral_edge])
 end
 
 function onset_brackets_for_row(rho, results, initial_values, cfg, next_execution,

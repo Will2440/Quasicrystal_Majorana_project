@@ -68,6 +68,35 @@ sbatch runscripts/test_partition.sbatch /absolute/path/to/config.jl
 
 The completed run path is written to `runs/latest_run_root.txt`. Please retain that run directory and return it (or its compact archive plus the Slurm output/error logs) for provisional validation before scaling to the compute partition. The current Slurm account directive follows the existing boundary-search scripts; change it if the test account differs.
 
+## N=500 staged pilot
+
+`N` is the system size. Before the full rho-Delta search, run the three matched N=500 pilot configs below **one at a time**. Each uses the same rho range (`1.9–2.1`), five Delta frontiers (`0.1–0.2`), at most four rho rows, a bounded onset-probe budget, two evaluation workers, and the test-partition launcher (one hour, 12 GB).
+
+1. `config/n500_pilot_guided.jl`: spectral seeds and q-certified skipping enabled.
+2. `config/n500_pilot_no_skip.jl`: same spectral seeds, but no q-certified skipping. Comparing this with the guided run isolates the effect of exclusions.
+3. `config/n500_pilot_dense_reference.jl`: skipping and spectral seeds disabled, with a uniform 121-point mu grid (spacing 0.01 in normalized `u`). Comparing this against the guided results tests whether the guide misses transitions relative to a denser reference.
+
+From `hybrid_search/`, submit each and wait for it to finish before submitting the next:
+
+```bash
+sbatch runscripts/test_partition.sbatch config/n500_pilot_guided.jl
+sbatch runscripts/test_partition.sbatch config/n500_pilot_no_skip.jl
+sbatch runscripts/test_partition.sbatch config/n500_pilot_dense_reference.jl
+```
+
+Each config writes its own `runs/latest_n500_*.txt` pointer. Preserve all three output directories and their matching `logs/*_<jobid>.out` and `.err` files. For analysis, compare counts and transition totals at common `(rho, Delta)` points, check every resolved onset is a one-gap bracket within `Delta_onset_tol`, inspect pending onsets and rho `depth_limit` decisions, and compare runtime/peak memory from Slurm accounting if available. The dense-reference run is expected to be the most expensive; if it approaches the one-hour limit, stop there and use its partial status and logs to size a follow-up rather than submitting the full-scope search. These pilots are diagnostic, not a proof of global convergence.
+
+After all three jobs complete, compare their outputs from this directory:
+
+```bash
+julia --project=../boundary_search analysis/compare_n500_pilots.jl \
+  runs/latest_n500_guided.txt \
+  runs/latest_n500_no_skip.txt \
+  runs/latest_n500_dense_reference.txt
+```
+
+The comparison reports common-point gap/transition mismatches, resolved-onset overlap, pending brackets, and rho depth limits. Treat missing adaptive points or any disagreement as a reason to inspect the individual CSV/JLD2 slices before scaling up.
+
 ## Local checks
 
 From `boundary_search/`, using the project Julia environment:

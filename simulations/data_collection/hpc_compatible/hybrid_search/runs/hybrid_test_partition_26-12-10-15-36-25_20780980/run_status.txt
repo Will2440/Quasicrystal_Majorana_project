@@ -1,0 +1,6 @@
+status=completed
+total_localizer_points=43693
+wall_seconds=32.385947942733765
+rho_rows=17
+resolved_delta_onsets=35
+pending_delta_onsets=0
