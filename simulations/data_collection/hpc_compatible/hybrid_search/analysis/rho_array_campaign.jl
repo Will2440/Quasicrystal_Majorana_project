@@ -343,16 +343,17 @@ function campaign_status(config_path, root)
 end
 
 function main(args=ARGS)
-    length(args) >= 1 || error("Usage: rho_array_campaign.jl init|resume|status <config.jl> <campaign-dir>")
+    length(args) >= 1 ||
+        error("Usage: rho_array_campaign.jl start|resume|status <config.jl> <campaign-dir>")
     command = args[1]
-    if command == "init" && length(args) == 3
+    if command in ("start", "init") && length(args) == 3
         initialize_campaign(abspath(args[2]), args[3])
     elseif command == "resume" && length(args) == 3
         resume_campaign(abspath(args[2]), args[3])
     elseif command == "status" && length(args) == 3
         campaign_status(abspath(args[2]), args[3])
     else
-        error("Usage: rho_array_campaign.jl init|resume|status <config.jl> <campaign-dir>")
+        error("Usage: rho_array_campaign.jl start|resume|status <config.jl> <campaign-dir>")
     end
 end
 
