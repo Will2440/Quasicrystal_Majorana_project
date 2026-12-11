@@ -20,9 +20,6 @@ CAMPAIGN_ROOT="$2"
 
 export HYBRID_KAPPA_MODE="${HYBRID_KAPPA_MODE:-mu0_surface}"
 export HYBRID_KAPPA_FIXED="${HYBRID_KAPPA_FIXED:-1e-5}"
-CONCURRENCY="${HYBRID_ARRAY_CONCURRENCY:-5}"
-[[ "$CONCURRENCY" =~ ^[1-9][0-9]*$ ]] ||
-    { echo "HYBRID_ARRAY_CONCURRENCY must be a positive integer" >&2; exit 2; }
 
 if [[ "$ACTION" == "start" ]]; then
     mkdir -p "$CAMPAIGN_ROOT"
@@ -71,6 +68,9 @@ fi
     { echo "Unexpected campaign planner response: $RESULT" >&2; exit 1; }
 [[ "$TASK_COUNT" =~ ^[1-9][0-9]*$ ]] ||
     { echo "Planner returned an invalid task count: $TASK_COUNT" >&2; exit 1; }
+CONCURRENCY="${HYBRID_ARRAY_CONCURRENCY:-$TASK_COUNT}"
+[[ "$CONCURRENCY" =~ ^[1-9][0-9]*$ ]] ||
+    { echo "HYBRID_ARRAY_CONCURRENCY must be a positive integer" >&2; exit 2; }
 
 EXPORTS="ALL,HYBRID_SEARCH_DIR=$HYBRID_DIR,HYBRID_CAMPAIGN_ROOT=$CAMPAIGN_ROOT,HYBRID_TASKS_CSV=$TASKS_CSV,HYBRID_ROUND_INDEX=$ROUND_INDEX,HYBRID_KAPPA_MODE=$HYBRID_KAPPA_MODE,HYBRID_KAPPA_FIXED=$HYBRID_KAPPA_FIXED"
 JOB_REFERENCE="$(sbatch --parsable --array="1-${TASK_COUNT}%${CONCURRENCY}" \
