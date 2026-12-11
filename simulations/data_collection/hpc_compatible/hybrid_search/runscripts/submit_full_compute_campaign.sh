@@ -43,11 +43,13 @@ module load languages/julia/1.10.3
 if [[ "$ACTION" == "resume" && -f "$CAMPAIGN_ROOT/.active_job" ]]; then
     ACTIVE_JOB="$(cat "$CAMPAIGN_ROOT/.active_job")"
     if [[ -n "$ACTIVE_JOB" ]]; then
-        ACTIVE_ROWS="$(squeue -h -j "$ACTIVE_JOB" -o '%A' 2>/dev/null)" || {
-            echo "Could not query Slurm for active job $ACTIVE_JOB; refusing to risk duplicate tasks" >&2
+        [[ "$ACTIVE_JOB" =~ ^[0-9]+$ ]] ||
+            { echo "Invalid job ID recorded in $CAMPAIGN_ROOT/.active_job: $ACTIVE_JOB" >&2; exit 1; }
+        QUEUE_ROWS="$(squeue --me -h -o '%A')" || {
+            echo "Could not query your Slurm queue; refusing to risk duplicate tasks" >&2
             exit 1
         }
-        if [[ -n "$ACTIVE_ROWS" ]]; then
+        if printf '%s\n' "$QUEUE_ROWS" | grep -Eq "^${ACTIVE_JOB}(_|$)"; then
             echo "Campaign array $ACTIVE_JOB is still queued or running; resume after it finishes." >&2
             exit 1
         fi
@@ -70,7 +72,7 @@ fi
 [[ "$TASK_COUNT" =~ ^[1-9][0-9]*$ ]] ||
     { echo "Planner returned an invalid task count: $TASK_COUNT" >&2; exit 1; }
 
-EXPORTS="ALL,HYBRID_CAMPAIGN_ROOT=$CAMPAIGN_ROOT,HYBRID_TASKS_CSV=$TASKS_CSV,HYBRID_ROUND_INDEX=$ROUND_INDEX,HYBRID_KAPPA_MODE=$HYBRID_KAPPA_MODE,HYBRID_KAPPA_FIXED=$HYBRID_KAPPA_FIXED"
+EXPORTS="ALL,HYBRID_SEARCH_DIR=$HYBRID_DIR,HYBRID_CAMPAIGN_ROOT=$CAMPAIGN_ROOT,HYBRID_TASKS_CSV=$TASKS_CSV,HYBRID_ROUND_INDEX=$ROUND_INDEX,HYBRID_KAPPA_MODE=$HYBRID_KAPPA_MODE,HYBRID_KAPPA_FIXED=$HYBRID_KAPPA_FIXED"
 JOB_REFERENCE="$(sbatch --parsable --array="1-${TASK_COUNT}%${CONCURRENCY}" \
     --export="$EXPORTS" "$ARRAY_SCRIPT")"
 JOB_ID="${JOB_REFERENCE%%;*}"

@@ -11,8 +11,17 @@
 
 set -euo pipefail
 
-HYBRID_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+HYBRID_DIR="${HYBRID_SEARCH_DIR:-${SLURM_SUBMIT_DIR:-$PWD}}"
+if [[ ! -d "$HYBRID_DIR" ]]; then
+    echo "Hybrid search directory not found: $HYBRID_DIR" >&2
+    exit 1
+fi
+HYBRID_DIR="$(cd "$HYBRID_DIR" && pwd)"
 BOUNDARY_DIR="$(cd "$HYBRID_DIR/../boundary_search" && pwd)"
+if [[ ! -f "$HYBRID_DIR/master.jl" || ! -f "$BOUNDARY_DIR/Project.toml" ]]; then
+    echo "Expected hybrid_search and boundary_search directories under $HYBRID_DIR" >&2
+    exit 1
+fi
 cd "$HYBRID_DIR"
 
 if ! type module >/dev/null 2>&1; then
