@@ -9,8 +9,12 @@ Usage: package_campaign_summary.sh <campaign-directory> [output-prefix]
 Creates <output-prefix>/ and <output-prefix>.tar.gz beside the campaign.
 By default, output-prefix is <campaign-directory>_analysis_bundle.
 The bundle contains campaign/task metadata, compact result CSVs, spectral
-guide CSVs, effective configs, and matching hybrid Slurm logs. Large
-slices/slice_data.jld2 files are intentionally excluded.
+guide CSVs, extracted per-slice gap/transition summaries, and hybrid Slurm
+logs. Large slices/slice_data.jld2 files are read in place and excluded.
+
+The extractor reads every saved JLD2 slice sequentially, so run this from a
+compute allocation if the cluster restricts substantial filesystem work on
+login nodes. The original campaign is never modified.
 EOF
     exit 2
 }
@@ -25,6 +29,7 @@ CAMPAIGN_DIR="$1"
 CAMPAIGN_DIR="$(cd "$CAMPAIGN_DIR" && pwd -P)"
 CAMPAIGN_NAME="$(basename "$CAMPAIGN_DIR")"
 HYBRID_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+BOUNDARY_DIR="$(cd "$HYBRID_DIR/../boundary_search" && pwd -P)"
 
 if [[ $# -eq 2 ]]; then
     OUTPUT_PREFIX="$2"
@@ -54,8 +59,34 @@ esac
     exit 2
 }
 
+TMP_ARCHIVE="$ARCHIVE.tmp.$$"
 mkdir -p "$OUTPUT_DIR/$CAMPAIGN_NAME"
+cleanup() {
+    rm -f -- "$TMP_ARCHIVE"
+    rm -rf -- "$OUTPUT_DIR"
+}
+trap cleanup EXIT
+
 CAMPAIGN_COPY="$OUTPUT_DIR/$CAMPAIGN_NAME"
+LOG_DIR="$HYBRID_DIR/logs"
+
+if type module >/dev/null 2>&1 &&
+    { ! command -v julia >/dev/null 2>&1 ||
+        [[ "$(julia --version 2>&1)" != "julia version 1.10.3" ]]; }; then
+    module load languages/julia/1.10.3
+fi
+command -v julia >/dev/null 2>&1 || {
+    echo "Julia is unavailable; load Julia 1.10.3 before running this packager." >&2
+    exit 1
+}
+[[ "$(julia --version 2>&1)" == "julia version 1.10.3" ]] || {
+    echo "Julia 1.10.3 is required; load languages/julia/1.10.3 first." >&2
+    exit 1
+}
+
+julia --project="$BOUNDARY_DIR" \
+    "$HYBRID_DIR/useful/summarize_campaign_slices.jl" \
+    "$CAMPAIGN_DIR" "$OUTPUT_DIR" "$LOG_DIR"
 
 copy_campaign_file() {
     local source="$1"
@@ -92,7 +123,6 @@ for metadata in .active_job STOP_REQUESTED; do
     fi
 done
 
-LOG_DIR="$HYBRID_DIR/logs"
 if [[ -d "$LOG_DIR" ]]; then
     mkdir -p "$OUTPUT_DIR/slurm_logs"
     find "$LOG_DIR" -maxdepth 1 -type f \( \
@@ -123,14 +153,15 @@ Included:
 - point summaries, resolved/pending Delta onset tables, and rho refinement tables
 - normal-state spectra and IDOS spectral-gap labels
 - per-run effective configurations and run status
+- reconstructed per-slice gap counts, transition brackets, and bounded trivial intervals
+- per-slice comparison with scan-complete stdout records where available
 - hybrid Slurm stdout/stderr logs (all hybrid_full_* logs in the repository logs directory)
 - campaign config files and, if present, the N=500 mu=0 kappa surface
 
 Excluded:
 - slices/slice_data.jld2 and other raw per-mu scan data, which account for most
-  of the campaign storage. These are not needed for first-pass count/onset
-  analysis. Slurm stdout logs retain scan-level progress/count/timing records,
-  including for rho rows that timed out before writing their final CSV summary.
+  of the campaign storage. The JLD2 files are read sequentially in place to
+  create compact scan summaries; no source files are changed or deleted.
 
 The original campaign directory was not modified.
 EOF
@@ -141,8 +172,6 @@ EOF
         LC_ALL=C sort
 } > "$OUTPUT_DIR/BUNDLE_CONTENTS.txt"
 
-TMP_ARCHIVE="$ARCHIVE.tmp.$$"
-trap 'rm -f -- "$TMP_ARCHIVE"' EXIT
 tar -czf "$TMP_ARCHIVE" -C "$OUTPUT_PARENT" "$OUTPUT_NAME"
 mv "$TMP_ARCHIVE" "$ARCHIVE"
 trap - EXIT

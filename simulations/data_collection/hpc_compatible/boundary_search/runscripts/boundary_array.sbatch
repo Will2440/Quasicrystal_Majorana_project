@@ -1,12 +1,12 @@
 #!/bin/bash
-#SBATCH --job-name=uVarLCompL500boundArr
+#SBATCH --job-name=silverQuick
 #SBATCH --output=logs/boundary_array_%A_%a.out
 #SBATCH --error=logs/boundary_array_%A_%a.err
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=32
-#SBATCH --array=1-N
-#SBATCH --time=24:00:00
-#SBATCH --mem=100G
+#SBATCH --cpus-per-task=24
+#SBATCH --array=1-61
+#SBATCH --time=01:00:00
+#SBATCH --mem=50G
 
 set -euo pipefail
 

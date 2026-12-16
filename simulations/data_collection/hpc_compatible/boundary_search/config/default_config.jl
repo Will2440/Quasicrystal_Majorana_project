@@ -4,7 +4,7 @@ hpc_dir = normpath(joinpath(boundary_dir, ".."))
 Dict{Symbol,Any}(
     :run_name => "boundary_search",
     :output_root => joinpath(boundary_dir, "runs"),
-    :sequence_bson_path => joinpath(hpc_dir, "serial_batch", "batch_params", "sequences", "literal", "slopes_N10000_literal_0.61803_phason_0.61803-1-0.61803_mapto(2, 1).bson"),
+    :sequence_bson_path => joinpath(hpc_dir, "serial_batch", "batch_params", "sequences", "literal", "slopes_N10000_literal_0.41421_phason_0.41421-1-0.41421_mapto(2, 1).bson"),
     :target_slope => 2 / (1 + sqrt(5)),
     :slope_tolerance => 0.001,
     :target_phason => 2 / (1 + sqrt(5)),

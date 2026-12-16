@@ -23,10 +23,10 @@ merge!(cfg, Dict{Symbol,Any}(
     :Delta_spacing_mode => :exponential,  # :linear or :exponential
     :Delta_exponential_concentration => 4.0,
     :u_range => (0.0, 1.2),
-    :u_baseline_points => 1_000_001,
-    :u_baseline_scale_factor => 2.5,
+    :u_baseline_points => 10_001,
+    :u_baseline_scale_factor => 1.0, #2.5,
     :Delta_onset_tol => 0.001,
-    :kappa_mode => :two_delta_over_N, # :fixed, :two_delta_over_N
+    :kappa_mode => :two_delta_over_N, # :fixed, :two_delta_over_N, :mu0_surface
     :kappas => [1e-5],
 ))
 
