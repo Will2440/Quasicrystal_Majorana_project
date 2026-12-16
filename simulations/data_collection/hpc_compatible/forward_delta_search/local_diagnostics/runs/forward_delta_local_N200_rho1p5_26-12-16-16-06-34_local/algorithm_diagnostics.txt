@@ -1,0 +1,8 @@
+full_scan_checks=7
+gap_count_mismatches=5
+targeted_points_at_checkpoints=5917
+reference_points_at_checkpoints=87976
+point_ratio=0.067256979
+max_matched_reference_transition_error=0.61266511
+median_nearest_candidate_error=0.00097837551
+max_nearest_candidate_error=0.015155743

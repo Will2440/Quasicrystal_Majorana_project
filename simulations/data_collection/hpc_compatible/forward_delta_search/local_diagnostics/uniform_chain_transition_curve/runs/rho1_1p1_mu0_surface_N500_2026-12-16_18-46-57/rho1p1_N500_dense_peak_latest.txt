@@ -1,0 +1,1 @@
+/Users/Will/Documents/Quasicrystal_Majorana_project_clone/Quasicrystal_Majorana_project/simulations/data_collection/hpc_compatible/forward_delta_search/local_diagnostics/uniform_chain_transition_curve/runs/rho1_1p1_mu0_surface_N500_2026-12-16_18-46-57/runs/rho1p1_N500_dense_peak_26-12-16-19-09-51_local

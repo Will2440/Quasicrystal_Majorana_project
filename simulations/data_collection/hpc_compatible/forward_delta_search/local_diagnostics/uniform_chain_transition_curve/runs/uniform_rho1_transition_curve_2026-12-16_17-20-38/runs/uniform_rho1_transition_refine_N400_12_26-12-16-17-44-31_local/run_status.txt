@@ -1,0 +1,15 @@
+status=completed
+rho=1.0
+Delta_min=0.004964107332580969
+Delta_max=0.00528870991186054
+frontiers=15
+reference_scans=0
+reference_gap_count_mismatches=0
+resolved_delta_onsets=0
+pending_delta_onsets=2
+onset_probe_scans=0
+total_localizer_points=28629
+wall_seconds=35.59975004196167
+julia_threads=10
+blas_threads=4
+kappa_mode=two_delta_over_N

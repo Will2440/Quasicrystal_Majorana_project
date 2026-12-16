@@ -1,0 +1,1 @@
+/Users/Will/Documents/Quasicrystal_Majorana_project_clone/Quasicrystal_Majorana_project/simulations/data_collection/hpc_compatible/forward_delta_search/local_diagnostics/runs/forward_delta_local_N200_rho1p5_26-12-16-16-08-09_local

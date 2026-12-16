@@ -1,0 +1,22 @@
+Uniform-chain positive-μ internal transition-width comparison
+The persistent outer transition near μ≈2 is excluded so both ends of the plotted active region can be zero.
+The reported width is the longest contiguous sampled episode with at least one internal transition. Neighboring zero samples bracket its edges; they are not exact continuous thresholds.
+Additional active episodes and the full outer envelope are reported separately because some curves contain intervening zero samples.
+
+N | active samples / total | episodes | main entry bracket | main exit bracket | main Δ width | N×width | log10 span | outer-envelope Δ width
+200 | 78 / 186 | 2 | [0.0009967421, 0.0009970642] | [0.009954387, 0.009957605] | 0.008957323 | 1.79146 | 0.99929 | 0.008995869
+  sampled active episodes: 0.0009585184-0.0009603788; 0.0009970642-0.009954387; N×main-entry/exit: 0.19941/1.9909
+300 | 93 / 186 | 2 | [0.0005893507, 0.0005920232] | [0.006631239, 0.006661309] | 0.006039216 | 1.81176 | 1.0493 | 0.006148271
+  sampled active episodes: 0.0004829679-0.0005735674; 0.0005920232-0.006631239; N×main-entry/exit: 0.17761/1.9894
+400 | 99 / 212 | 2 | [0.0004141062, 0.000415984] | [0.004986618, 0.00500923] | 0.004570634 | 1.82825 | 1.0787 | 0.004707257
+  sampled active episodes: 0.0002793608-0.000318528; 0.000415984-0.004986618; N×main-entry/exit: 0.16639/1.9946
+500 | 73 / 186 | 2 | [0.0002870483, 0.0002883499] | [0.003997668, 0.00399896] | 0.003709318 | 1.85466 | 1.1419 | 0.003814255
+  sampled active episodes: 0.0001834129-0.0002091279; 0.0002883499-0.003997668; N×main-entry/exit: 0.14417/1.9988
+
+Across-size coefficient of variation in absolute Δ width: 0.3427
+Absolute width max/min ratio: 2.415
+Across-size coefficient of variation in N×Δ width: 0.0127
+Descriptive power-law fit: width ∝ N^-0.9637 (log-space R²=0.99994)
+N×main-entry range: 0.14417–0.19941; N×main-exit range: 1.9894–1.9988
+Across-size coefficient of variation in logarithmic span: 0.04833
+The active-window exit has N×Δ near 2 if it coincides with the μ=0 topological onset; the CSV records the scaled episode edges.

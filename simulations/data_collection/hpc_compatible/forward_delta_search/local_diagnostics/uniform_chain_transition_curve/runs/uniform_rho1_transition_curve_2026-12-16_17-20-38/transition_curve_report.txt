@@ -1,0 +1,18 @@
+Prediction-enhanced uniform-chain transition curve
+Unseeded reference scans were disabled.
+For even N, there are N/2 positive Delta=0 eigenvalues; if each gives one bounded feature, two edges per feature imply an approximately N-transition ceiling.
+The raw count retains one outer topological-to-trivial edge near mu=2 when the connected bulk phase is present. The internal count subtracts that one edge when found within the stated tolerance.
+
+N | positive roots | predicted edge ceiling | max transitions / Δ | max gaps / Δ | first Δ with μ=0 topological | scan points
+300 | 150 | 300 | 296 / 0.0006599276 | 147 / 0.0006599276 | 0.006661309 | 403174
+  peak candidate coverage (two/one/zero/>2 edges): 148/0/2/0
+  non-paired candidate ranks: one-edge=[], no-edge=[299, 300]
+  observed transition-count changes: 38
+  low/high Delta counts: 0 / 1
+  total sampled Delta frontiers: 186; refinement frontiers: 65
+400 | 200 | 400 | 396 / 0.000487358 | 197 / 0.000487358 | 0.00500923 | 606409
+  peak candidate coverage (two/one/zero/>2 edges): 198/0/2/0
+  non-paired candidate ranks: one-edge=[], no-edge=[399, 400]
+  observed transition-count changes: 65
+  low/high Delta counts: 0 / 1
+  total sampled Delta frontiers: 212; refinement frontiers: 91

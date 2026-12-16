@@ -1,0 +1,221 @@
+# Forward-Delta spectral-seeded SL search
+
+This is a separate experimental stack for searching one fixed-rho chain while
+increasing pairing strength from a positive `Delta_min`. It reuses the
+boundary-search localiser, phase classifier, sparse storage, and transition
+tracker, as well as hybrid-search's zero-pairing normal-state spectrum. The
+existing boundary and hybrid runners are not modified.
+
+## Search protocol
+
+1. Calculate the exact normal-state spectrum at `Delta=0`. For the hopping
+   chain, these signed normal eigenvalues are the exact zero-energy `mu`
+   crossing locations at zero pairing. Save them as `delta_zero_candidates.csv`.
+2. Do **not** evaluate the SL at `Delta=0`: the localiser's `kappa` prescription
+   and topological classification are not meaningful there. Start at the
+   positive `Delta_min`, using the zero-pairing locations only as search seeds.
+3. At each increasing-Delta frontier, evaluate an inexpensive whole-`mu`
+   baseline, sampled windows around each zero-pairing candidate, and local
+   neighborhoods predicted from previously observed SL boundaries. Refine
+   every observed phase-label transition using the boundary-search routines.
+   The spectral roots seed points; they never assign a phase label.
+4. At selected frontiers, run a separate unseeded, denser full-range scan.
+   `reference_comparison.csv` compares gap counts, transition counts,
+   ordered transition locations, and evaluation cost. This is the primary
+   diagnostic for whether the seeded scan is missing SL features.
+5. Bisect adjacent Delta frontiers whose bounded trivial-gap counts differ.
+   Resolved and budget-limited intervals are written separately. The sweep
+   direction is ascending Delta; a decreasing count is an expectation to test,
+   not an algorithm assumption.
+6. After the initial Delta sweep, refine the highest-count Delta window in
+   both dimensions. Add Delta samples around the current maximum, and at each
+   candidate frontier increase the density of the spectral-seed mu windows
+   until the expected transition ceiling is reached or the configured
+   resolution/evaluation budget is exhausted. Re-run the local mu refinement
+   whenever a Delta refinement changes the count. Keep the refinement local to
+   candidate and observed-boundary neighborhoods rather than densifying the
+   whole mu range.
+
+The initial candidate neighborhoods use
+`max(seed_min_window, seed_window_factor * Delta)` in physical `mu`.
+`seed_points_per_window` controls the odd number of equally spaced samples
+inside each candidate window. These values must be calibrated against
+unseeded reference scans. The baseline and candidate windows can both miss
+features narrower than their sampling; agreement at a few reference frontiers
+is evidence about performance, not proof of completeness.
+
+### Adaptive mu-resolution convergence requirement
+
+The fixed `seed_points_per_window` setting is only the first-pass grid; it is
+not a completeness guarantee. The evolved search must refine candidate
+windows at the Delta frontier(s) with the largest observed transition count,
+using nested odd sample counts (for example 9, 17, 33, 65, 101) and recording
+the count and newly detected boundary locations at every pass. Its Delta
+refinement must follow any increase in transition count so the search does not
+mistake a mu-resolution failure for the top of the Delta-count curve.
+
+Use twice the number of in-range zero-pairing candidates as a working
+transition ceiling when the one-bounded-feature-per-candidate hypothesis is
+being tested. Reaching that ceiling is positive evidence that the sampled
+frontier is resolved. If the count remains below it, a plateau across
+successive mu grids is not proof of completeness: continue to the configured
+resolution or evaluation cap, then mark the frontier unresolved and compare
+against a sufficiently dense unseeded reference where feasible. Record
+`rho`, `Delta`, candidate count, per-window spacing, refinement pass,
+transition count, newly found edges, evaluation cost, ceiling, and stop reason
+in the eventual resolution-refinement output.
+
+Do not hard-code the N=200 uniform-chain result of 101 samples per window as
+a universal setting. The observed feature widths and candidate spacings can
+change with `rho`, `Delta`, and system size. The refinement controller should
+use those local scales to choose where to spend additional mu samples, while
+the ceiling and reference comparison provide cross-checks. This adaptive
+refinement stage is an algorithm requirement for the evolved search; the
+current `run_search` still uses its configured fixed per-window sample count.
+The calibration motivating this requirement is `rho=1`, `N=200`,
+`Delta=0.00105`: the standard 9-point windows found 198 transitions, while
+101 points per window found all 200. The missed feature was about
+`8.6e-5` wide, so the 9-point mesh spacing (`5.25e-4`) skipped it.
+
+The current candidate-to-boundary error is a nearest-candidate set metric, not
+physical eigenvalue-branch continuation. `transition_tracks.csv` separately
+records the boundary track IDs, predictor residuals, nearest zero-pairing
+candidate, signed and absolute candidate errors, neighboring-candidate spacing,
+and whether each observed boundary landed inside its candidate window. The
+two metrics should not be conflated.
+
+The supplied production config starts at `Delta=0.001`, the lower edge of the
+calibrated N=500 `:mu0_surface` kappa table. Lower-Delta SL runs require an
+explicitly chosen kappa strategy; the kappa surface does not extrapolate below
+its calibration range. The lowest-Delta signatures must be checked for
+stability with increasing N and the chosen fixed kappa prescription. Do not
+tune kappa to maximize the observed transition count.
+
+For controlled size scaling, `:two_delta_over_reference_N` uses
+`2*Delta/kappa_reference_N` at every system size, keeping kappa fixed across N
+at each Delta. This is distinct from `:two_delta_over_N`, which changes kappa
+with N.
+
+## HPC run
+
+First run the small integration check on the test partition:
+
+```bash
+mkdir -p logs
+sbatch runscripts/forward_delta_test.sbatch
+```
+
+It requests four CPUs, 12 GB, and one hour. This workspace submits one job at a
+time by default, within the test-partition concurrency cap of five jobs.
+Its N=64 reference mesh is deliberately coarse and only smoke-tests the
+comparison pipeline; disagreements there are expected and are not an
+algorithm-performance result. Inspect the Slurm output for a completed run and
+its output directory before scaling up. Then submit the N=500 rho=1.5 pilot to
+the compute partition:
+
+```bash
+sbatch runscripts/forward_delta_compute.sbatch
+```
+
+The compute launcher requests eight CPUs, 64 GB, and 18 hours. Adjust its
+account, partition, and allocation to match the cluster. Both launchers use
+Julia 1.10.3, the boundary-search project, and one BLAS thread per worker.
+Custom configs can be supplied as the first `sbatch` argument. They should
+return a complete `Dict{Symbol,Any}` based on
+`config/n500_rho15.jl` or `config/test_partition.jl`.
+
+### N=1000 seven-rho array
+
+The N=1000 campaign uses one Slurm array task per rho from
+`config/rho_array_N1000.csv`. Each task independently runs the 121-point
+coarse Δ sweep, 15-point peak refinement, and 209-point μ-resolution check;
+each writes to its own `rho_<value>/` directory so array tasks never race on
+manifests. The submitter follows the array conventions used by
+`boundary_search` and `hybrid_search`, prepares the Julia environment once,
+then submits a compute-partition array with 12 CPUs, 64 GB, and a six-hour
+limit per task. It defaults to at most five simultaneous rho tasks.
+
+From the `forward_delta_search` directory on the cluster:
+
+```bash
+bash runscripts/submit_n1000_rho_array.sh
+```
+
+The script prints the campaign output path and Slurm job ID. To choose a
+specific output directory and allow all seven tasks to run concurrently:
+
+```bash
+bash runscripts/submit_n1000_rho_array.sh \
+  runs/rho_interpolation_N1000_my_run 7
+```
+
+After the array completes, combine the per-rho outputs and generate the
+transition and candidate-survival plots:
+
+```bash
+python3 local_diagnostics/uniform_chain_transition_curve/plot_rho_transition_curves.py \
+  /path/to/rho_interpolation_N1000_my_run
+python3 local_diagnostics/uniform_chain_transition_curve/analyze_rho_peak_transition_locations.py \
+  /path/to/rho_interpolation_N1000_my_run
+```
+
+The plot/analyzer commands may also be run on a local copy of the campaign
+directory; only the array tasks require the cluster. Touching
+`/path/to/rho_interpolation_N1000_my_run/STOP_REQUESTED` requests a graceful
+stop across the campaign.
+
+To run locally from the repository root:
+
+```bash
+julia +1.10.3 --threads=2 \
+  --project=simulations/data_collection/hpc_compatible/boundary_search \
+  simulations/data_collection/hpc_compatible/forward_delta_search/master.jl \
+  simulations/data_collection/hpc_compatible/forward_delta_search/config/test_partition.jl
+```
+
+The search writes to a unique run directory under `runs/` and updates
+`runs/latest_run_root.txt`. An in-run `STOP_REQUESTED` file or the workspace
+`STOP_REQUESTED` file stops the run after preserving completed scan data.
+
+## Outputs and performance diagnostics
+
+- `delta_zero_candidates.csv`: signed zero-pairing normal eigenvalues in the
+  configured `u_range`.
+- `point_summary.csv`: per-frontier gap count, transition count, localiser
+  evaluation count, baseline and seed counts, and tracked prediction count.
+- `transition_tracks.csv`: measured SL boundaries, track IDs, predictor
+  residuals, and nearest-candidate offset/spacing metrics.
+- `reference_comparison.csv`: targeted versus unseeded dense-reference gap
+  counts, transition counts, orientation-aware boundary-match errors within
+  `reference_match_tolerance_mu` and unmatched-boundary counts, plus the
+  localiser point ratio.
+- `reference_transition_matches.csv`: the underlying matched and unmatched
+  target/reference edge positions for each reference frontier.
+- `delta_onsets.csv` and `pending_delta_onsets.csv`: bisected gap-count changes.
+- `onset_probe_summary.csv`: extra scan counts and costs used while bisecting
+  those changes.
+- `slices/slice_NNNN/slice_data.jld2`: compact measured point data for every
+  targeted frontier, reference scan, and onset probe.
+- `effective_config.csv` and `run_status.txt`: resolved settings, execution
+  size, status, and resource metadata.
+
+After a run, generate a three-panel overview and concise comparison report:
+
+```bash
+python3 analysis/summarize_run.py /path/to/run_directory
+```
+
+The script writes `forward_delta_diagnostics.png` and
+`algorithm_diagnostics.txt`. A productive first assessment is to check that
+reference gap counts agree, ordered transition errors are below the intended
+`transition_u_tol * mu_critical`, and the targeted/reference point ratio is
+materially below one. Any mismatch calls for denser candidate windows or
+references and should block scaling to a broad rho campaign.
+
+## Tests
+
+```bash
+julia +1.10.3 --threads=2 \
+  --project=../boundary_search test/runtests.jl
+python3 -m py_compile analysis/summarize_run.py
+```

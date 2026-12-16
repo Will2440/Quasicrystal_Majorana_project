@@ -1,0 +1,1 @@
+/Users/Will/Documents/Quasicrystal_Majorana_project_clone/Quasicrystal_Majorana_project/simulations/data_collection/hpc_compatible/forward_delta_search/local_diagnostics/uniform_chain_size_scaling/runs/uniform_rho1_size_scaling_2026-12-16_16-18-59/runs/uniform_rho1_N500_two_delta_over_N_26-12-16-16-20-44_local

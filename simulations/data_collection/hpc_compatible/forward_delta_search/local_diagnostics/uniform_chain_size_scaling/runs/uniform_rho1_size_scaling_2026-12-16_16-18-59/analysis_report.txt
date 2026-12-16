@@ -1,0 +1,18 @@
+Uniform-chain size-scaling diagnostics
+Expected infinite-chain reference: for every Delta>0, one connected topological interval 0<=mu<2t (t=1); Delta=0 is gapless.
+A finite positive onset is therefore a finite-size/localiser detection threshold under the stated kappa policy, not the expected bulk phase boundary.
+
+N | kappa policy | first topological mu=0 Delta | onset bracket | frontiers with one transition and zero bounded gaps
+64 | two_delta_over_reference_N | 0.05 | [0.0305724, 0.0306452] | 1/15
+128 | two_delta_over_reference_N | 0.0148097 | [0.0116218, 0.0116495] | 3/15
+256 | two_delta_over_reference_N | 0.00438653 | [0.00420285, 0.00421285] | 5/15
+500 | two_delta_over_reference_N | 0.00238731 | [0.00150552, 0.0015091] | 6/15
+64 | two_delta_over_N | 0.05 | [0.0305724, 0.0306452] | 1/15
+128 | two_delta_over_N | 0.0272118 | [0.0154569, 0.0154937] | 2/15
+256 | two_delta_over_N | 0.00805997 | [0.00775926, 0.00777772] | 4/15
+500 | two_delta_over_N | 0.00438653 | [0.00398876, 0.00399825] | 5/15
+
+Reference checkpoints: 40
+Target/reference gap-count mismatches: 13
+Median targeted/reference evaluation ratio: 0.808867
+Reference meshes are finite and are not a proof of completeness.

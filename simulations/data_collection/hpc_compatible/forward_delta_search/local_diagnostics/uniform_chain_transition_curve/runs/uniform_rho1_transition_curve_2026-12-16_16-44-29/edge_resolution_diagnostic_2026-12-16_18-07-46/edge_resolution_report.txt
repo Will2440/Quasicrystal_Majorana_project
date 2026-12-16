@@ -1,0 +1,15 @@
+Dense spectral-edge localiser diagnostic
+Fine μ step target: 1.0e-7; coarse comparison step target: 0.0001; upper μ: 2.0002.
+The original κ policy, three x₀ samples, and unanimous phase classification are retained.
+The fine grid includes the exact highest-μ spectral-seed positions in each focus window.
+
+N=500, peak Δ=0.00038643534001073796, μ-window=[1.999546121648583, 2.0002]
+  κ=1.5457413600429518e-6; μcritical=2.0; fine/coarse samples=6546/8; original/fine/coarse transitions=2/2/2
+  rank | seed μ | original edges | fine edges | coarse edges
+  498 | 1.999646121648583 | 2 | 2 | 2
+  499 | 1.9998427181558487 | 0 | 0 | 0
+  500 | 1.9999606791524296 | 0 | 0 | 0
+  fine-grid transitions:
+    μ=1.999638268597785 0→1; nearest rank=498, seed μ=1.999646121648583, offset=-7.853050798090067e-6; distance to original edge=4.874133182175555e-6; seen on coarse grid=true
+    μ=1.9997118661611193 1→0; nearest rank=498, seed μ=1.999646121648583, offset=6.57445125362699e-5; distance to original edge=1.4393981545790524e-5; seen on coarse grid=true
+

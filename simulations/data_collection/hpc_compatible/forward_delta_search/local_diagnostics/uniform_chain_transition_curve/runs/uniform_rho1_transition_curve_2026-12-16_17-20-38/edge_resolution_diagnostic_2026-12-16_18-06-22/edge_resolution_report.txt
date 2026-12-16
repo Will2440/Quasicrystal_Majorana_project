@@ -1,0 +1,37 @@
+Dense spectral-edge localiser diagnostic
+Fine μ step target: 1.0e-6; coarse comparison step target: 0.0001.
+The original κ policy, three x₀ samples, and unanimous phase classification are retained.
+The fine grid includes the exact five highest-μ spectral-seed positions.
+
+N=300, peak Δ=0.0006599276046939236, μ-window=[1.9970772472925844, 2.002]
+  κ=4.399517364626157e-6; μcritical=2.0; fine/coarse samples=4936/51; original/fine/coarse transitions=6/6/6
+  rank | seed μ | original edges | fine edges | coarse edges
+  296 | 1.9972772472925844 | 2 | 2 | 2
+  297 | 1.9982572958868905 | 2 | 2 | 2
+  298 | 1.9990196666413482 | 2 | 2 | 2
+  299 | 1.9995642765079826 | 0 | 0 | 0
+  300 | 1.9998910661603497 | 0 | 0 | 0
+  fine-grid transitions:
+    μ=1.9972707375726748 0→1; nearest rank=296, seed μ=1.9972772472925844, offset=-6.509719909564282e-6; distance to original edge=1.5883135420224903e-6; seen on coarse grid=true
+    μ=1.9973087356638553 1→0; nearest rank=296, seed μ=1.9972772472925844, offset=3.148837127087134e-5; distance to original edge=3.640977763841313e-5; seen on coarse grid=true
+    μ=1.9982526882447613 0→1; nearest rank=297, seed μ=1.9982572958868905, offset=-4.607642129172973e-6; distance to original edge=3.558800496517023e-6; seen on coarse grid=true
+    μ=1.998299685883853 1→0; nearest rank=297, seed μ=1.9982572958868905, offset=4.2389996962599596e-5; distance to original edge=2.3839368292311036e-5; seen on coarse grid=true
+    μ=1.999019408191606 0→1; nearest rank=298, seed μ=1.9990196666413482, offset=-2.584497422741805e-7; distance to original edge=5.0963125139524834e-5; seen on coarse grid=true
+    μ=1.9990856464014293 1→0; nearest rank=298, seed μ=1.9990196666413482, offset=6.597976008104744e-5; distance to original edge=3.9756197072859933e-5; seen on coarse grid=true
+
+N=400, peak Δ=0.0004873579727807557, μ-window=[1.9982657523217933, 2.002]
+  κ=2.4367898639037785e-6; μcritical=2.0; fine/coarse samples=3748/39; original/fine/coarse transitions=6/6/6
+  rank | seed μ | original edges | fine edges | coarse edges
+  396 | 1.9984657523217932 | 2 | 2 | 2
+  397 | 1.9990180362829946 | 2 | 2 | 2
+  398 | 1.9994476256322447 | 2 | 2 | 2
+  399 | 1.9997544940024503 | 0 | 0 | 0
+  400 | 1.999938622558815 | 0 | 0 | 0
+  fine-grid transitions:
+    μ=1.998459213346086 0→1; nearest rank=396, seed μ=1.9984657523217932, offset=-6.5389757073486265e-6; distance to original edge=3.6374747029332966e-5; seen on coarse grid=true
+    μ=1.9984972056919417 1→0; nearest rank=396, seed μ=1.9984657523217932, offset=3.145337014842653e-5; distance to original edge=1.0063159831208424e-5; seen on coarse grid=true
+    μ=1.9990121019581468 0→1; nearest rank=397, seed μ=1.9990180362829946, offset=-5.934324847745032e-6; distance to original edge=7.333604687964623e-7; seen on coarse grid=true
+    μ=1.9990620918869046 1→0; nearest rank=397, seed μ=1.9990180362829946, offset=4.40556039100759e-5; distance to original edge=1.784459598752619e-5; seen on coarse grid=true
+    μ=1.9994440149426143 0→1; nearest rank=398, seed μ=1.9994476256322447, offset=-3.6106896303955693e-6; distance to original edge=1.659598796166506e-6; seen on coarse grid=true
+    μ=1.9995160004400254 1→0; nearest rank=398, seed μ=1.9994476256322447, offset=6.837480778076888e-5; distance to original edge=1.8245649693326982e-5; seen on coarse grid=true
+
