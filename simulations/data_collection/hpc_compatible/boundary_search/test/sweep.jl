@@ -120,6 +120,13 @@ end
         @test SliceSweep.kappas_for_parameters(
             Dict(:kappa_mode => :two_delta_over_N, :N => 10),
             2.0, 0.2, 1.0) == [0.04]
+        @test SliceSweep.kappas_for_parameters(
+            Dict(:kappa_mode => :two_delta_over_reference_N,
+                 :kappa_reference_N => 64, :N => 500),
+            1.0, 0.2, 1.0) == [0.00625]
+        @test_throws ErrorException SliceSweep.kappas_for_parameters(
+            Dict(:kappa_mode => :two_delta_over_reference_N, :N => 500),
+            1.0, 0.2, 1.0)
         scaled = SliceSweep.kappas_for_parameters(
             Dict(:kappa_mode => :mu0_surface, :N => 10),
             2.0, 0.4, 2.0; surface)

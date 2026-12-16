@@ -259,10 +259,13 @@ function scan_slice(value, execution_id, cfg, ctx, predictions, exclusions, tota
     log_interval = progress_log_interval(planned_progress_points,
         get(cfg, :progress_log_every_points, nothing))
     context = isempty(progress_context) ? "" : " $progress_context"
-    DynamicIO.logmsg("$kind scan started:$context execution_id=$execution_id " *
-        "$(SliceSweep.sweep_parameter(cfg))=$value, baseline_points=$(length(plan.points)), " *
-        "predicted_points=$(length(predicted_points)), planned_points=$planned_progress_points, " *
-        "exclusions=$(length(active_exclusions)), workers=$(min(Int(cfg[:n_eval_workers]), Threads.nthreads()))")
+    quiet_scan_logs = get(cfg, :quiet_scan_logs, false)
+    if !quiet_scan_logs
+        DynamicIO.logmsg("$kind scan started:$context execution_id=$execution_id " *
+            "$(SliceSweep.sweep_parameter(cfg))=$value, baseline_points=$(length(plan.points)), " *
+            "predicted_points=$(length(predicted_points)), planned_points=$planned_progress_points, " *
+            "exclusions=$(length(active_exclusions)), workers=$(min(Int(cfg[:n_eval_workers]), Threads.nthreads()))")
+    end
 
     function evaluate_many(points, stage; force=false)
         remaining = sort!(unique!(Float64[point for point in points if force || !haskey(samples, point)]))
@@ -291,7 +294,8 @@ function scan_slice(value, execution_id, cfg, ctx, predictions, exclusions, tota
                     else
                         samples[row.u] = row
                     end
-                    if length(observations) % log_interval == 0
+                    if !quiet_scan_logs &&
+                       length(observations) % log_interval == 0
                         planned_points_completed = count(
                             observation -> observation.stage in ("planned", "audit"), observations)
                         progress = 100 * min(planned_points_completed, planned_progress_points) /
@@ -406,13 +410,15 @@ function scan_slice(value, execution_id, cfg, ctx, predictions, exclusions, tota
         storage_total[] += storage_seconds
     end
     slice_result === nothing && error("Slice completed without producing a result")
-    DynamicIO.logmsg("$kind scan complete:$context execution_id=$execution_id " *
-        "$(SliceSweep.sweep_parameter(cfg))=$value, gaps=$(slice_result.gap_count), " *
-        "transitions=$(length(slice_result.transitions)), points=$(slice_result.n_points), " *
-        "baseline_points=$(slice_result.n_baseline), predictions=$(slice_result.n_predictions), " *
-        "spectral_seed_points=$(slice_result.n_spectral_seed_points), " *
-        "exclusions=$(slice_result.n_exclusions), fallback=$(isempty(slice_result.fallback) ? "none" : slice_result.fallback), " *
-        "wall_s=$(round(time() - started; digits=1)), storage_s=$(round(storage_seconds; digits=1))")
+    if !quiet_scan_logs
+        DynamicIO.logmsg("$kind scan complete:$context execution_id=$execution_id " *
+            "$(SliceSweep.sweep_parameter(cfg))=$value, gaps=$(slice_result.gap_count), " *
+            "transitions=$(length(slice_result.transitions)), points=$(slice_result.n_points), " *
+            "baseline_points=$(slice_result.n_baseline), predictions=$(slice_result.n_predictions), " *
+            "spectral_seed_points=$(slice_result.n_spectral_seed_points), " *
+            "exclusions=$(slice_result.n_exclusions), fallback=$(isempty(slice_result.fallback) ? "none" : slice_result.fallback), " *
+            "wall_s=$(round(time() - started; digits=1)), storage_s=$(round(storage_seconds; digits=1))")
+    end
     return merge(slice_result, (storage_seconds=storage_seconds, wall_seconds=time()-started))
 end
 

@@ -29,6 +29,13 @@ function kappas_for_parameters(cfg, rho::Real, delta::Real, t1::Real; surface=no
         isfinite(delta) && delta >= 0 ||
             error("Delta must be finite and nonnegative for kappa_mode=:two_delta_over_N")
         return [2 * Float64(delta) / length_sites]
+    elseif mode == :two_delta_over_reference_N
+        reference_length = get(cfg, :kappa_reference_N, nothing)
+        reference_length isa Integer && reference_length > 0 ||
+            error("kappa_mode=:two_delta_over_reference_N requires a positive integer :kappa_reference_N")
+        isfinite(delta) && delta >= 0 ||
+            error("Delta must be finite and nonnegative for kappa_mode=:two_delta_over_reference_N")
+        return [2 * Float64(delta) / reference_length]
     elseif mode == :mu0_surface
         surface isa KappaSurface ||
             error("kappa_mode=:mu0_surface requires a loaded kappa surface")
