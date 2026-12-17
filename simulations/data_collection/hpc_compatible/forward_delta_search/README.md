@@ -166,6 +166,27 @@ directory; only the array tasks require the cluster. Touching
 `/path/to/rho_interpolation_N1000_my_run/STOP_REQUESTED` requests a graceful
 stop across the campaign.
 
+### N=1000 with the N=500 reference-kappa policy
+
+For a controlled size comparison, `config/rho_array_N1000_kappa_ref500.jl`
+runs the same seven-rho, fixed-grid pipeline while holding
+`κ=2Δ/500` at every rho and Δ. This differs from the original N=1000 run's
+`κ=2Δ/1000`; the new campaign is written to a separate directory and records
+the kappa mode and denominator in each stage manifest.
+
+From `forward_delta_search` on the cluster:
+
+```bash
+FDS_ARRAY_CONFIG=config/rho_array_N1000_kappa_ref500.jl \
+  bash runscripts/submit_n1000_rho_array.sh \
+  "runs/rho_interpolation_N1000_kappa_ref500_$(date +%Y-%m-%d_%H-%M-%S)"
+```
+
+This uses the N=1000 array's 12-CPU, 64-GB, six-hour task profile and defaults
+to all seven rho tasks concurrently. The sweep/refinement/209-point sequence
+is unchanged, so this is a fixed-kappa size-comparison run, not an adaptive
+peak-convergence search.
+
 ### Test-partition rho-array smoke test
 
 Before the production array, the same task runner can be exercised on the

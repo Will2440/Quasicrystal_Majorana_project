@@ -5,7 +5,10 @@ set -euo pipefail
 FORWARD_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BOUNDARY_DIR="$(cd "$FORWARD_DIR/../boundary_search" && pwd)"
 SBATCH_SCRIPT="$FORWARD_DIR/runscripts/n1000_rho_array.sbatch"
-RHO_CONFIG="$FORWARD_DIR/config/rho_array_N1000.jl"
+RHO_CONFIG="${FDS_ARRAY_CONFIG:-$FORWARD_DIR/config/rho_array_N1000.jl}"
+if [[ "$RHO_CONFIG" != /* ]]; then
+    RHO_CONFIG="$FORWARD_DIR/$RHO_CONFIG"
+fi
 
 usage() {
     echo "Usage: $0 [campaign-directory] [max-concurrent-tasks]" >&2
@@ -13,6 +16,8 @@ usage() {
 }
 
 [[ $# -le 2 ]] || usage
+[[ -f "$RHO_CONFIG" ]] ||
+    { echo "Rho array config not found: $RHO_CONFIG" >&2; exit 1; }
 
 if [[ $# -ge 1 ]]; then
     CAMPAIGN_ROOT="$1"

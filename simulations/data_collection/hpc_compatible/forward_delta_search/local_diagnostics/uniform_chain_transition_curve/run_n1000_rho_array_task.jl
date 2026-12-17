@@ -13,6 +13,17 @@ const ARRAY_CONFIG_PATH = abspath(get(
     ENV, "FDS_ARRAY_CONFIG", DEFAULT_ARRAY_CONFIG))
 const ARRAY_CONFIG = include(ARRAY_CONFIG_PATH)
 const N = Int(ARRAY_CONFIG[:N])
+const KAPPA_MODE = Symbol(get(ARRAY_CONFIG, :kappa_mode, :two_delta_over_N))
+const KAPPA_DENOMINATOR_N = if KAPPA_MODE == :two_delta_over_N
+    N
+elseif KAPPA_MODE == :two_delta_over_reference_N
+    reference_n = get(ARRAY_CONFIG, :kappa_reference_N, nothing)
+    reference_n isa Integer && reference_n > 0 ||
+        error("Reference-N kappa mode requires a positive :kappa_reference_N")
+    Int(reference_n)
+else
+    error("Unsupported array kappa mode: $KAPPA_MODE")
+end
 const RHO_VALUES = Float64.(ARRAY_CONFIG[:rho_values])
 const DELTA_MIN_TASK = Float64(get(ARRAY_CONFIG, :delta_min, DELTA_MIN))
 const DELTA_MAX_TASK = Float64(get(ARRAY_CONFIG, :delta_max, DELTA_MAX))
@@ -61,7 +72,8 @@ function task_config(study_root, campaign_root, rho, run_name, pointer)
         :Delta_start => DELTA_MIN_TASK,
         :Delta_seed_count => DELTA_COUNT_TASK,
         :Delta_spacing_mode => :log,
-        :kappa_mode => :two_delta_over_N,
+        :kappa_mode => KAPPA_MODE,
+        :kappa_reference_N => KAPPA_DENOMINATOR_N,
         :n_eval_workers => min(WORKERS, Threads.nthreads()),
         :seed_points_per_window => SEED_POINTS,
         :max_points_per_slice => MAX_POINTS_PER_SLICE,
@@ -107,7 +119,7 @@ function append_curve_rows!(rows, run_root, rho; lower=-Inf, upper=Inf)
             rho=rho,
             N=N,
             Delta=delta,
-            kappa=2.0 * delta / N,
+            kappa=2.0 * delta / KAPPA_DENOMINATOR_N,
             total_transitions=total,
             internal_transition_count=max(
                 total - Int(get(outer_by_delta, delta, false)), 0),
@@ -135,6 +147,7 @@ function main(args=ARGS)
         println("Validated N=$N rho=$rho task=$task_id")
         println("Campaign output: $campaign_root")
         println("Effective evaluation workers: $(cfg[:n_eval_workers])")
+        println("Kappa policy: $KAPPA_MODE, denominator N=$KAPPA_DENOMINATOR_N")
         return nothing
     end
 
@@ -170,7 +183,8 @@ function main(args=ARGS)
         wall_seconds=sweep_result.wall_seconds,
         julia_threads=Threads.nthreads(),
         blas_threads=BLAS.get_num_threads(),
-        kappa_mode="two_delta_over_N",
+        kappa_mode=string(KAPPA_MODE),
+        kappa_denominator_N=KAPPA_DENOMINATOR_N,
     )]))
     write_curve(study_root, copy(coarse_rows))
 
@@ -216,7 +230,8 @@ function main(args=ARGS)
             wall_seconds=refinement_result.wall_seconds,
             julia_threads=Threads.nthreads(),
             blas_threads=BLAS.get_num_threads(),
-            kappa_mode="two_delta_over_N",
+            kappa_mode=string(KAPPA_MODE),
+            kappa_denominator_N=KAPPA_DENOMINATOR_N,
         )]))
 
     combined_rows = vcat(coarse_rows, refinement_rows)
@@ -261,13 +276,16 @@ function main(args=ARGS)
             wall_seconds=high_mu_result.wall_seconds,
             julia_threads=Threads.nthreads(),
             blas_threads=BLAS.get_num_threads(),
-            kappa_mode="two_delta_over_N",
+            kappa_mode=string(KAPPA_MODE),
+            kappa_denominator_N=KAPPA_DENOMINATOR_N,
         )]))
     append_curve_rows!(combined_rows, high_mu_result.run_root, rho;
         lower=delta - eps(delta), upper=delta + eps(delta))
     write_curve(study_root, combined_rows)
     println("Completed N=$N rho=$rho: coarse=$coarse_peak, " *
-        "refined=$peak_count, 209-point=$(maximum(Int.(high_mu_points.n_transitions)))")
+        "refined=$peak_count, " *
+        "209-point=$(maximum(Int.(high_mu_points.n_transitions))), " *
+        "kappa=$KAPPA_MODE/N$KAPPA_DENOMINATOR_N")
     return study_root
 end
 

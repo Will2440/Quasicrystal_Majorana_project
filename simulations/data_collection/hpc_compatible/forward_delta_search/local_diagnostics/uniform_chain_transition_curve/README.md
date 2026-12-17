@@ -328,3 +328,21 @@ test the scaling more convincingly. The N=200 coarse sweeps took 8.8 minutes,
 peak refinements 2.4 minutes, and peak checks 2.9 minutes total; the targeted
 extra check took 26 seconds. The manifests record ten Julia threads, while
 BLAS remained at its process default (four threads).
+
+## Transition-count curves across system sizes
+
+Plot the full sampled transition-count curves against Δ for each rho at
+`N=200`, `500`, and `1000`, with a second panel showing counts divided by `N`.
+Colors identify rho consistently; line and marker styles identify system
+size. The N=1000 archive may contain only a subset of the rho values.
+
+```bash
+python3 plot_transition_count_vs_delta.py \
+  runs/rho_interpolation_N200_2026-12-16_23-19-10 \
+  runs/rho_interpolation_N500_2026-12-16_21-14-37 \
+  ../../runs/rho_interpolation_N1000_2026-12-17_00-02-35.tar
+```
+
+The default output is saved beside the N=1000 input as
+`<N1000-study>_transitions_vs_delta.png`. A campaign directory can be passed
+instead of a tar archive once its files are available locally.
