@@ -7,14 +7,23 @@ using LinearAlgebra
 include(joinpath(@__DIR__, "run_transition_curve.jl"))
 
 const FORWARD_DIR = normpath(joinpath(@__DIR__, "..", ".."))
-const ARRAY_CONFIG = include(joinpath(FORWARD_DIR, "config", "rho_array_N1000.jl"))
+const DEFAULT_ARRAY_CONFIG = joinpath(
+    FORWARD_DIR, "config", "rho_array_N1000.jl")
+const ARRAY_CONFIG_PATH = abspath(get(
+    ENV, "FDS_ARRAY_CONFIG", DEFAULT_ARRAY_CONFIG))
+const ARRAY_CONFIG = include(ARRAY_CONFIG_PATH)
 const N = Int(ARRAY_CONFIG[:N])
 const RHO_VALUES = Float64.(ARRAY_CONFIG[:rho_values])
-const SEED_POINTS = 9
-const HIGH_MU_SEED_POINTS = 209
-const WORKERS = 12
-const MAX_POINTS_PER_SLICE = 250_000
-const MAX_TOTAL_POINTS = 10_000_000
+const DELTA_MIN_TASK = Float64(get(ARRAY_CONFIG, :delta_min, DELTA_MIN))
+const DELTA_MAX_TASK = Float64(get(ARRAY_CONFIG, :delta_max, DELTA_MAX))
+const DELTA_COUNT_TASK = Int(get(ARRAY_CONFIG, :delta_count, DELTA_COUNT))
+const SEED_POINTS = Int(get(ARRAY_CONFIG, :seed_points_per_window, 9))
+const HIGH_MU_SEED_POINTS = Int(get(ARRAY_CONFIG, :high_mu_seed_points, 209))
+const WORKERS = Int(get(ARRAY_CONFIG, :workers, 12))
+const MAX_POINTS_PER_SLICE =
+    Int(get(ARRAY_CONFIG, :max_points_per_slice, 250_000))
+const MAX_TOTAL_POINTS =
+    Int(get(ARRAY_CONFIG, :max_total_points, 10_000_000))
 
 rho_tag(rho) = replace(string(rho), "." => "p")
 
@@ -46,11 +55,22 @@ function task_config(study_root, campaign_root, rho, run_name, pointer)
         :rho => rho,
         :t1_fixed => 1.0,
         :t2_fixed => rho,
+        :Delta => DELTA_MIN_TASK,
+        :Delta_min => DELTA_MIN_TASK,
+        :Delta_max => DELTA_MAX_TASK,
+        :Delta_start => DELTA_MIN_TASK,
+        :Delta_seed_count => DELTA_COUNT_TASK,
+        :Delta_spacing_mode => :log,
         :kappa_mode => :two_delta_over_N,
         :n_eval_workers => min(WORKERS, Threads.nthreads()),
         :seed_points_per_window => SEED_POINTS,
         :max_points_per_slice => MAX_POINTS_PER_SLICE,
         :max_total_points => MAX_TOTAL_POINTS,
+        :u_baseline_points => Int(get(ARRAY_CONFIG, :u_baseline_points, 61)),
+        :u_refine_points_per_prediction =>
+            Int(get(ARRAY_CONFIG, :u_refine_points_per_prediction, 9)),
+        :transition_u_tol =>
+            Float64(get(ARRAY_CONFIG, :transition_u_tol, 5e-4)),
         :quiet_scan_logs => true,
     ))
     return cfg
@@ -140,9 +160,9 @@ function main(args=ARGS)
         run_root=sweep_result.run_root,
         candidate_count=nrow(candidates),
         transition_ceiling=ceiling,
-        Delta_min=DELTA_MIN,
-        Delta_max=DELTA_MAX,
-        Delta_count=DELTA_COUNT,
+        Delta_min=DELTA_MIN_TASK,
+        Delta_max=DELTA_MAX_TASK,
+        Delta_count=DELTA_COUNT_TASK,
         seed_points_per_window=SEED_POINTS,
         peak_transition_count=coarse_peak,
         peak_Deltas=join(coarse_peak_deltas, ";"),

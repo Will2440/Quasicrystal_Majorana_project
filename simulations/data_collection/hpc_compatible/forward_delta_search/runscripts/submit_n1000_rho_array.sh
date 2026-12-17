@@ -54,7 +54,7 @@ julia --project="$BOUNDARY_DIR" "$BOUNDARY_DIR/setup_env.jl"
 cd "$FORWARD_DIR"
 JOB_ID="$(sbatch --parsable \
     --array="1-${TASK_COUNT}%${CONCURRENCY}" \
-    --export="ALL,FDS_FORWARD_DIR=$FORWARD_DIR,FDS_CAMPAIGN_ROOT=$CAMPAIGN_ROOT" \
+    --export="ALL,FDS_FORWARD_DIR=$FORWARD_DIR,FDS_CAMPAIGN_ROOT=$CAMPAIGN_ROOT,FDS_ARRAY_CONFIG=$RHO_CONFIG" \
     --output="$CAMPAIGN_ROOT/logs/n1000_%A_%a.out" \
     --error="$CAMPAIGN_ROOT/logs/n1000_%A_%a.err" \
     "$SBATCH_SCRIPT")"

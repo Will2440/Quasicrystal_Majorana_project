@@ -26,6 +26,10 @@ TASK_SCRIPT="$FORWARD_DIR/local_diagnostics/uniform_chain_transition_curve/run_n
     echo "FDS_CAMPAIGN_ROOT must be set by the submission wrapper." >&2
     exit 1
 }
+[[ -n "${FDS_ARRAY_CONFIG:-}" && -f "$FDS_ARRAY_CONFIG" ]] || {
+    echo "FDS_ARRAY_CONFIG must name the rho-array Julia config." >&2
+    exit 1
+}
 [[ -n "${SLURM_ARRAY_TASK_ID:-}" ]] || {
     echo "This script must be submitted as a Slurm array." >&2
     exit 1

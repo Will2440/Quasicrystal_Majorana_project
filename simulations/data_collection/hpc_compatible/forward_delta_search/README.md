@@ -166,6 +166,27 @@ directory; only the array tasks require the cluster. Touching
 `/path/to/rho_interpolation_N1000_my_run/STOP_REQUESTED` requests a graceful
 stop across the campaign.
 
+### Test-partition rho-array smoke test
+
+Before the production array, the same task runner can be exercised on the
+test partition with the small `N=64` configuration in
+`config/rho_array_smoke_test.jl`. It launches five rho tasks, each running a
+short 9-point coarse sweep, the 15-point refinement, and a 209-point
+candidate-window check. Each task requests four CPUs and 12 GB with a
+55-minute walltime limit; the submission wrapper enforces a maximum of five
+concurrent tasks.
+
+From `forward_delta_search` on the cluster:
+
+```bash
+bash runscripts/submit_rho_array_smoke_test.sh
+```
+
+This tests the array mapping, per-rho output isolation, and end-to-end task
+pipeline, but its N=64 physics results are only a smoke test, not a
+finite-size comparison. The script prints the job ID and output directory;
+inspect the per-task logs and manifests there before launching N=1000.
+
 To run locally from the repository root:
 
 ```bash
