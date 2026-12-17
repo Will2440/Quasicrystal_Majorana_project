@@ -5,8 +5,7 @@ set -euo pipefail
 FORWARD_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BOUNDARY_DIR="$(cd "$FORWARD_DIR/../boundary_search" && pwd)"
 SBATCH_SCRIPT="$FORWARD_DIR/runscripts/n1000_rho_array.sbatch"
-RHO_CONFIG="$FORWARD_DIR/config/rho_array_N1000.csv"
-TASK_COUNT="$(awk 'NR > 1 && $1 != "" { count++ } END { print count + 0 }' "$RHO_CONFIG")"
+RHO_CONFIG="$FORWARD_DIR/config/rho_array_N1000.jl"
 
 usage() {
     echo "Usage: $0 [campaign-directory] [max-concurrent-tasks]" >&2
@@ -14,11 +13,6 @@ usage() {
 }
 
 [[ $# -le 2 ]] || usage
-CONCURRENCY="${2:-5}"
-[[ "$CONCURRENCY" =~ ^[1-9][0-9]*$ ]] ||
-    { echo "Concurrency must be a positive integer." >&2; exit 2; }
-(( CONCURRENCY <= TASK_COUNT )) ||
-    { echo "Concurrency cannot exceed the $TASK_COUNT rho tasks." >&2; exit 2; }
 
 if [[ $# -ge 1 ]]; then
     CAMPAIGN_ROOT="$1"
@@ -42,6 +36,19 @@ if ! type module >/dev/null 2>&1; then
     exit 1
 fi
 module load languages/julia/1.10.3
+TASK_COUNT="$(julia --startup-file=no --history-file=no \
+    --project="$BOUNDARY_DIR" -e '
+        cfg = include(ARGS[1])
+        haskey(cfg, :rho_values) || error("Config is missing :rho_values")
+        println(length(cfg[:rho_values]))
+    ' "$RHO_CONFIG")"
+[[ "$TASK_COUNT" =~ ^[1-9][0-9]*$ ]] ||
+    { echo "Could not read a positive rho_values count from $RHO_CONFIG." >&2; exit 1; }
+CONCURRENCY="${2:-$TASK_COUNT}"
+[[ "$CONCURRENCY" =~ ^[1-9][0-9]*$ ]] ||
+    { echo "Concurrency must be a positive integer." >&2; exit 2; }
+(( CONCURRENCY <= TASK_COUNT )) ||
+    { echo "Concurrency cannot exceed the $TASK_COUNT rho tasks." >&2; exit 2; }
 julia --project="$BOUNDARY_DIR" "$BOUNDARY_DIR/setup_env.jl"
 
 cd "$FORWARD_DIR"

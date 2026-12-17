@@ -6,7 +6,10 @@ using LinearAlgebra
 
 include(joinpath(@__DIR__, "run_transition_curve.jl"))
 
-const N = 1000
+const FORWARD_DIR = normpath(joinpath(@__DIR__, "..", ".."))
+const ARRAY_CONFIG = include(joinpath(FORWARD_DIR, "config", "rho_array_N1000.jl"))
+const N = Int(ARRAY_CONFIG[:N])
+const RHO_VALUES = Float64.(ARRAY_CONFIG[:rho_values])
 const SEED_POINTS = 9
 const HIGH_MU_SEED_POINTS = 209
 const WORKERS = 12
@@ -16,7 +19,6 @@ const MAX_TOTAL_POINTS = 10_000_000
 rho_tag(rho) = replace(string(rho), "." => "p")
 
 function task_context()
-    forward_dir = normpath(joinpath(@__DIR__, "..", ".."))
     campaign_value = get(ENV, "FDS_CAMPAIGN_ROOT", "")
     isempty(campaign_value) && error("FDS_CAMPAIGN_ROOT must be set")
     campaign_root = abspath(campaign_value)
@@ -25,19 +27,13 @@ function task_context()
     task_id = parse(Int, get(
         ENV, "SLURM_ARRAY_TASK_ID", get(ENV, "FDS_ARRAY_TASK_ID", "0")))
     task_id > 0 || error("SLURM_ARRAY_TASK_ID must be a positive integer")
-    rho_path = joinpath(forward_dir, "config", "rho_array_N1000.csv")
-    isfile(rho_path) || error("Missing rho array config: $rho_path")
-    rho_table = CSV.read(rho_path, DataFrame)
-    :rho in propertynames(rho_table) ||
-        error("Rho array config must have a rho column")
-    rhos = Float64.(rho_table.rho)
-    all(rho -> 1.0 <= rho <= 1.1, rhos) ||
+    all(rho -> 1.0 <= rho <= 1.1, RHO_VALUES) ||
         error("Every rho must be in [1.0, 1.1]")
-    length(unique(rhos)) == length(rhos) ||
+    length(unique(RHO_VALUES)) == length(RHO_VALUES) ||
         error("Rho array values must be unique")
-    1 <= task_id <= length(rhos) ||
-        error("Array task $task_id is outside 1:$(length(rhos))")
-    return forward_dir, campaign_root, task_id, rhos[task_id]
+    1 <= task_id <= length(RHO_VALUES) ||
+        error("Array task $task_id is outside 1:$(length(RHO_VALUES))")
+    return campaign_root, task_id, RHO_VALUES[task_id]
 end
 
 function task_config(study_root, campaign_root, rho, run_name, pointer)
@@ -111,7 +107,7 @@ end
 
 function main(args=ARGS)
     validate_only = "--validate-only" in args
-    forward_dir, campaign_root, task_id, rho = task_context()
+    campaign_root, task_id, rho = task_context()
     study_root = joinpath(campaign_root, "rho_$(rho_tag(rho))")
     cfg = task_config(study_root, campaign_root, rho,
         "rho$(rho_tag(rho))_N$(N)_coarse", "coarse_latest.txt")

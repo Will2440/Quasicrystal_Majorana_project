@@ -126,14 +126,16 @@ return a complete `Dict{Symbol,Any}` based on
 
 ### N=1000 seven-rho array
 
-The N=1000 campaign uses one Slurm array task per rho from
-`config/rho_array_N1000.csv`. Each task independently runs the 121-point
+The N=1000 campaign uses one Slurm array task per rho from the
+`rho_values` list in `config/rho_array_N1000.jl`. Each task independently runs the 121-point
 coarse Δ sweep, 15-point peak refinement, and 209-point μ-resolution check;
 each writes to its own `rho_<value>/` directory so array tasks never race on
 manifests. The submitter follows the array conventions used by
 `boundary_search` and `hybrid_search`, prepares the Julia environment once,
 then submits a compute-partition array with 12 CPUs, 64 GB, and a six-hour
-limit per task. It defaults to at most five simultaneous rho tasks.
+limit per task. By default all seven rho tasks are eligible to run
+concurrently. An optional concurrency argument can cap the number of active
+tasks.
 
 From the `forward_delta_search` directory on the cluster:
 
@@ -142,11 +144,11 @@ bash runscripts/submit_n1000_rho_array.sh
 ```
 
 The script prints the campaign output path and Slurm job ID. To choose a
-specific output directory and allow all seven tasks to run concurrently:
+specific output directory and explicitly cap concurrency at five:
 
 ```bash
 bash runscripts/submit_n1000_rho_array.sh \
-  runs/rho_interpolation_N1000_my_run 7
+  runs/rho_interpolation_N1000_my_run 5
 ```
 
 After the array completes, combine the per-rho outputs and generate the
