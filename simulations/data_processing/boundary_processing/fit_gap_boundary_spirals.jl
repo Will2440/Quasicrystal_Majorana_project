@@ -648,7 +648,11 @@ function write_report(path, dataset_path, grid, points, quality, cutoff, skipped
         println(io)
         println(io, "## Boundary selection and noise cutoff")
         println(io)
-        println(io, "Boundary number `j` means `j-1 ↔ j` gaps, so boundary #1 would be 0/1. This dataset records no zero-gap samples (minimum observed N_gaps=$(minimum(grid.N_gaps)); boundary #1 is not measurable). The first observed transition is #$first_fit_boundary ($(first_fit_boundary - 1)/$first_fit_boundary).")
+        zero_gap_observed = any(==(0), grid.N_gaps)
+        boundary_one_status = zero_gap_observed ?
+            "Zero-gap samples are present, so the 0/1 transition (boundary #1) is observable." :
+            "No zero-gap samples are present, so boundary #1 is not measurable."
+        println(io, "Boundary number `j` means `j-1 ↔ j` gaps. $(boundary_one_status) The observed N_gaps range is $(extrema(Int.(grid.N_gaps))). The first observed transition is #$first_fit_boundary ($(first_fit_boundary - 1)/$first_fit_boundary).")
         println(io)
         println(io, "I selected boundary #$cutoff as the highest fit boundary. The decision rule is the first-Delta crossing must occur at at least $(round(100 * MIN_PRIMARY_COVERAGE))% of the rho values, continuously from the first observed boundary upward. Boundary #$cutoff has $(round(100 * only(cutoff_row.primary_coverage); digits=1))% coverage; boundary #$(cutoff + 1) drops to $(round(100 * only(next_row.primary_coverage); digits=1))%, so the selected set is #$(first_fit_boundary)-#$(cutoff).")
         println(io)
@@ -678,7 +682,7 @@ function write_report(path, dataset_path, grid, points, quality, cutoff, skipped
         println(io)
         println(io, "The modal best-CV model changes at $model_switches of $(max(nrow(fitted_trends) - 1, 0)) consecutive boundary steps. For the free-log pitch, median b across branches has Spearman rho=$(round(free_stats.spearman; sigdigits=4)); median absolute adjacent-boundary step is $(round(free_stats.early_step; sigdigits=4)) in the lower third versus $(round(free_stats.late_step; sigdigits=4)) in the upper third, with $(free_stats.jump_count) robust jump flags. For Archimedean slope, the corresponding values are rho=$(round(arch_stats.spearman; sigdigits=4)), $(round(arch_stats.early_step; sigdigits=4)) versus $(round(arch_stats.late_step; sigdigits=4)), and $(arch_stats.jump_count) robust jumps. A jump is an adjacent parameter change exceeding the median absolute step by three scaled MADs.")
         println(io)
-        println(io, "In the final $(free_tail.n) fitted boundaries, free-log b has median $(round(free_tail.median; sigdigits=4)) and range [$(round(free_tail.low; sigdigits=4)), $(round(free_tail.high; sigdigits=4))]; the Archimedean slope median is $(round(arch_tail.median; sigdigits=4)) with range [$(round(arch_tail.low; sigdigits=4)), $(round(arch_tail.high; sigdigits=4))]. The upper-third Archimedean steps shrink, and both parameters vary less across the last five than their full-range drift suggests, so a local high-boundary plateau is plausible. However, the modal model keeps switching, the free-log pitch steps do not shrink over the upper third, and both parameter sequences retain strong positive trends; the data do not establish convergence to one smooth universal spiral. Missing or excluded transitions are not bridged.")
+        println(io, "In the final $(free_tail.n) fitted boundaries, free-log b has median $(round(free_tail.median; sigdigits=4)) and range [$(round(free_tail.low; sigdigits=4)), $(round(free_tail.high; sigdigits=4))]; the Archimedean slope median is $(round(arch_tail.median; sigdigits=4)) with range [$(round(arch_tail.low; sigdigits=4)), $(round(arch_tail.high; sigdigits=4))]. Compare these ranges and the adjacent-step statistics above before assessing convergence. Missing or excluded transitions are not bridged.")
         println(io)
         println(io, "![Free log pitch and Archimedean slope by transition](spiral_parameter_trends.svg)")
         println(io)

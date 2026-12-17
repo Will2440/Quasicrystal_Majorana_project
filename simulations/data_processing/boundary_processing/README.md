@@ -79,6 +79,8 @@ julia simulations/data_processing/boundary_processing/process_boundary_array.jl
 
 Pass a different dataset directory to process another batch. The aggregate plot has rho on the horizontal axis and Delta on the vertical axis; its `N_gaps` colors are piecewise constant between observations and it does not extrapolate beyond each run's observed Delta range. The default scales are linear rho and logarithmic Delta. Each run also writes three companion SVGs: `_homogeneous.svg` uses a categorical nearest-sample raster to avoid thin seams between same-count regions, `_data_points.svg` overlays red markers at every measured rho-Delta pair, and `_gap_boundaries.svg` draws red interfaces wherever neighboring raster cells have different gap counts. The raster variants preserve each rho column's measured Delta extent. Supply optional `log_x_axis` and `log_y_axis` values (`log` or `lin`) to choose the rho and Delta scales independently, followed by optional `log_z_axis` and `n_slopes` values:
 
+Compact minimal-output datasets containing a `gap_counts.csv` per task (columns `sequence_index`, `rho`, `Delta`, `gap_count`) are also accepted in place of `slice_summary.csv`. They can be aggregated and plotted without retained per-point slice data; use `--skip-run-plots` to avoid individual task-level overview plots.
+
 ```bash
 julia simulations/data_processing/boundary_processing/process_boundary_array.jl <dataset_directory> log lin log 3
 ```
@@ -125,6 +127,8 @@ python3 simulations/data_processing/boundary_processing/analyze_cartesian_bounda
 ```
 
 `analyze_gap_count_vs_delta.py` plots N_gaps against Delta with one line per rho, selects the decaying-branch data range, compares exponential, fixed-reciprocal (`n=A/Delta`), free-power and stretched forms per rho, and tests the rho-collapse and sawtooth link to the boundary-line analysis. Output goes to `<dataset_directory>/gap_count_vs_delta_analysis/` (see `report.md` and `reciprocal_fit_report.md`).
+
+For the silver dataset, after the gap-count analysis and `analyze_rho_curve_shift.py`, run `python3 simulations/data_processing/boundary_processing/analyze_silver_boundary_scaling.py <dataset_directory>`. It uses that script's selected upper-decay crossings, compares fixed silver- and golden-quarter-turn pitch with free-pitch and Archimedean models, and writes slope-window sensitivity, a silver-period diagnostic, and silver-base coordinate plots to `silver_scaling_analysis/`. The quarter-turn convention is a visualization-dependent comparison, not a physical prediction; nearest-sample raster colors between measurements are not additional observations.
 
 ```bash
 python3 simulations/data_processing/boundary_processing/analyze_gap_count_vs_delta.py <dataset_directory>

@@ -7,7 +7,8 @@ principal smooth boundary Delta_n(rho) of every transition n-1 <-> n by continui
 converts to Archimedean polar parameters, and studies the n-dependence of the parameters.
 
 Usage:
-    python3 analyze_cartesian_boundary_lines.py <dataset_dir> [--max-transition 51]
+    python3 analyze_cartesian_boundary_lines.py <dataset_dir>
+        [--min-transition 2] [--max-transition 51]
 
 Output: <dataset_dir>/boundary_cartesian_line_analysis/
 """
@@ -151,7 +152,9 @@ def main():
         os.path.join(out, "tracked_principal_boundaries.csv"), index=False)
 
     # --- plots: tracked curves + fitted lines
-    sel = [n for n in (2, 3, 5, 8, 12, 16, 20, 25, 30, 35, 40, 45, 48, 51) if n in tracked]
+    fitted_transitions = set(fits.transition_number.astype(int))
+    sel = [n for n in (2, 3, 5, 8, 12, 16, 20, 25, 30, 35, 40, 45, 48, 51)
+           if n in tracked and n in fitted_transitions]
     fig, axs = plt.subplots(3, 5, figsize=(20, 11))
     for ax, n in zip(axs.flat, sel):
         t, f = tracked[n], fits[fits.transition_number == n].iloc[0]
@@ -170,7 +173,7 @@ def main():
     # --- residuals of line fits (curvature structure)
     fig, axs = plt.subplots(2, 4, figsize=(18, 7))
     for ax, n in zip(axs.flat, [3, 8, 15, 25, 35, 42, 48, 51]):
-        if n not in tracked:
+        if n not in tracked or n not in fitted_transitions:
             continue
         t, f = tracked[n], fits[fits.transition_number == n].iloc[0]
         ax.plot(t.rho, (t.Delta - (f.c + f.g * t.rho)) / t.Delta.mean(), "b.-", ms=4)
@@ -223,21 +226,28 @@ def main():
     quantities = {"n_times_g": fits.n_times_g.to_numpy(), "rho0": fits.rho0.to_numpy(),
                   "polar_b_over_n": fits.polar_b_over_n.to_numpy()}
     # fit window starts at n>=8 to avoid early irregular boundaries
+    max_fit_n = int(n_arr.max())
+    holdout_start = min(41, max(a.min_transition, int(np.floor(max_fit_n * 0.75))))
     for qname, q in quantities.items():
         for n_lo in (8, 15):
             m_all = n_arr >= n_lo
-            train = m_all & (n_arr <= 41)
-            test = m_all & (n_arr > 41)
+            train = m_all & (n_arr <= holdout_start)
+            test = m_all & (n_arr > holdout_start)
+            if train.sum() < 3 or not m_all.any():
+                continue
             for order in (0, 1, 2):
                 beta, X = asymptotic_fit(n_arr[train], q[train], order)
-                pred_test = np.column_stack([n_arr[test] ** (-float(k)) for k in range(order + 1)]) @ beta
+                pred_test = (np.column_stack([n_arr[test] ** (-float(k)) for k in range(order + 1)]) @ beta
+                             if test.any() else np.array([]))
                 beta_all, Xa = asymptotic_fit(n_arr[m_all], q[m_all], order)
                 resid = q[m_all] - Xa @ beta_all
                 lim_rows.append(dict(quantity=qname, n_lo=n_lo, corrections=order,
-                                     limit_A_trainN41=beta[0], limit_A_all=beta_all[0],
+                                     holdout_start_n=holdout_start,
+                                     limit_A_train=beta[0], limit_A_all=beta_all[0],
                                      rmse_all=np.sqrt(np.mean(resid**2)),
-                                     holdout_rmse=np.sqrt(np.mean((q[test] - pred_test) ** 2)),
-                                     holdout_mean_value=q[test].mean()))
+                                     holdout_rmse=(np.sqrt(np.mean((q[test] - pred_test) ** 2))
+                                                   if test.any() else np.nan),
+                                     holdout_mean_value=(q[test].mean() if test.any() else np.nan)))
     lim = pd.DataFrame(lim_rows)
     lim.to_csv(os.path.join(out, "limiting_law_fits.csv"), index=False)
 
@@ -258,7 +268,7 @@ def main():
     fig, axs = plt.subplots(1, 2, figsize=(18, 9), subplot_kw=dict(projection="polar"))
     for ax, (lo, hi) in zip(axs, [(2, 15), (16, 51)]):
         for n, t in tracked.items():
-            if not lo <= n <= hi:
+            if not lo <= n <= hi or n not in fitted_transitions:
                 continue
             f = fits[fits.transition_number == n].iloc[0]
             col = cm((n - a.min_transition) / (a.max_transition - a.min_transition))
@@ -266,7 +276,7 @@ def main():
             ax.plot(th, t.rho, ".", ms=2, color=col)
             xs = np.linspace(t.rho.min(), t.rho.max(), 60)
             ax.plot(2 * np.pi * ((f.c + f.g * xs) - DELTA_MIN) / THETA_SPAN, xs, "-", lw=0.6, color=col)
-        ax.set_title(f"tracked boundaries + Archimedean (linear) fits, n={lo}..{hi}")
+        ax.set_title(f"tracked boundaries + Archimedean (linear) fits, n={lo}..{min(hi, max_fit_n)}")
     fig.savefig(os.path.join(out, "polar_overlay_tracked_and_line_fits.png"), dpi=110)
     plt.close(fig)
 
@@ -275,7 +285,7 @@ def main():
     PHI = (1 + 5**0.5) / 2
     ok = fits[(fits.transition_number >= 4) & (fits.rel_rmse_line < 0.1)].reset_index(drop=True)  # drop n<4 irregular, n=35 mis-track
     ratio = ok.g / ok.g.shift(1)
-    starts = [0] + [i for i in range(1, len(ok)) if not 0.93 < ratio[i] < 1.07 or ok.transition_number[i] - ok.transition_number[i - 1] > 1 and not 0.93 < ratio[i] < 1.07]
+    starts = [0] + [i for i in range(1, len(ok)) if not 0.93 < ratio[i] < 1.07 or ok.transition_number[i] - ok.transition_number[i - 1] > 1]
     plat = []
     for k, s0 in enumerate(starts):
         s1 = starts[k + 1] if k + 1 < len(starts) else len(ok)
@@ -288,8 +298,15 @@ def main():
                          rho0_last=seg.rho0.iloc[-1], rho0_slope_per_n=slope_r0,
                          dc_jump_at_start=(seg.c.iloc[0] - ok.c.iloc[s0 - 1]) if s0 else np.nan))
     plat = pd.DataFrame(plat)
+    if plat.empty:
+        print("No reliable slope plateaus; geometric extrapolation is not available.", file=sys.stderr)
+        return 1
     plat["g_ratio_to_previous"] = plat.g_mean.shift(1) / plat.g_mean
     plat["n_start_ratio_to_previous"] = plat.n_start / plat.n_start.shift(1)
+    plat.to_csv(os.path.join(out, "slope_plateaus.csv"), index=False)
+    if len(plat) < 3:
+        print(f"Only {len(plat)} slope plateaus; geometric extrapolation requires at least three.", file=sys.stderr)
+        return 0
     # geometric law for plateau slopes: ln g_k = ln g_0 - k*ln(r)
     kk = np.arange(len(plat), dtype=float)
     p_g = np.polyfit(kk, np.log(plat.g_mean), 1)
@@ -305,7 +322,6 @@ def main():
                     next_g_forecast_phi=float(plat.g_mean.iloc[-1] / PHI),
                     mean_nstart_times_g=float(plat.nstart_times_g_first.mean()),
                     sd_nstart_times_g=float(plat.nstart_times_g_first.std()))
-    plat.to_csv(os.path.join(out, "slope_plateaus.csv"), index=False)
     pd.DataFrame([forecast]).to_csv(os.path.join(out, "plateau_geometric_law_and_forecast.csv"), index=False)
 
     fig, axs = plt.subplots(2, 2, figsize=(15, 10))

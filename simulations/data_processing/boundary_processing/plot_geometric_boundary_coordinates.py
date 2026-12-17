@@ -37,6 +37,7 @@ def nearest_sample_raster(data):
     rho_edges[1:-1] = (rho_values[:-1] + rho_values[1:]) / 2
     rho_edges[0] = rho_values[0] - (rho_edges[1] - rho_values[0])
     rho_edges[-1] = rho_values[-1] + (rho_values[-1] - rho_edges[-2])
+    rho_edges[0] = max(rho_edges[0], np.nextafter(RHO0, np.inf))
     x_edges = np.linspace(rho_edges[0], rho_edges[-1], x_bins + 1)
     x_edges[0] = rho_values[0]
     x_edges[-1] = rho_values[-1]

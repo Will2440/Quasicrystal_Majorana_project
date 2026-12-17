@@ -207,6 +207,8 @@ def main():
     # test A(rho) = K (rho-rho0)^alpha with alpha fixed vs free exponent p: lnA = lnK + p ln(rho - rho0)
     best = None
     for rho0 in np.linspace(0.0, 1.0, 101):
+        if rho0 >= a_rho.rho.min():
+            continue
         Xp = np.column_stack([np.ones(len(a_rho)), np.log(a_rho.rho - rho0)])
         b, r = lstsq(Xp, a_rho.lnA.to_numpy())
         s = r @ r
@@ -339,7 +341,7 @@ def main():
         if len(w) >= MIN_POINTS:
             res = fit_models(w.n.to_numpy(float), w.Delta.to_numpy())
             dd = np.geomspace(w.Delta.min(), w.Delta.max(), 40)
-            axs[1].loglog(dd, np.exp(res["power_law"]["beta"][0]) * dd ** res["power_law"]["beta"][1], "-", lw=0.7, color=col)
+            axs[1].loglog(dd, np.exp(res["power_law"]["beta"][0] + res["power_law"]["beta"][1] * np.log(dd)), "-", lw=0.7, color=col)
             axs[1].loglog(dd, np.exp(res["reciprocal"]["beta"][0]) / dd, "--", lw=0.7, color=col)
             axs[0].semilogy(dd, np.exp(res["exponential"]["beta"][0] + res["exponential"]["beta"][1] * dd), "--", lw=0.7, color=col)
     axs[0].set(title="survival steps n(Delta): dashed = exponential fit (n 3-30)", xlabel="Delta", ylabel="n", xlim=(0, 0.35))

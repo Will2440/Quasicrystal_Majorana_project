@@ -29,7 +29,9 @@ function require_run_dir(run_dir::AbstractString)
 end
 
 function has_run_data(run_dir::AbstractString)
-    return has_run_table(run_dir, "slice_summary.csv", "slice_summary_table")
+    root = require_run_dir(run_dir)
+    return isfile(joinpath(root, "gap_counts.csv")) ||
+        has_run_table(root, "slice_summary.csv", "slice_summary_table")
 end
 
 function has_run_table(run_dir::AbstractString, csv_name::AbstractString, jld2_key::AbstractString)
@@ -75,12 +77,23 @@ function load_transitions(run_dir::AbstractString)
 end
 
 function load_slice_summary(run_dir::AbstractString)
-    path = joinpath(require_run_dir(run_dir), "slice_summary.csv")
-    df = read_root_table(run_dir, basename(path), "slice_summary_table")
+    root = require_run_dir(run_dir)
+    path = joinpath(root, "slice_summary.csv")
+    compact_path = joinpath(root, "gap_counts.csv")
+    df = if isfile(path)
+        read_root_table(root, basename(path), "slice_summary_table")
+    elseif isfile(compact_path)
+        CSV.read(compact_path, DataFrame)
+    else
+        read_root_table(root, basename(path), "slice_summary_table")
+    end
     if !(:slice_index in propertynames(df)) && :sequence_index in propertynames(df)
         rename!(df, :sequence_index => :slice_index)
     end
-    required = (:slice_index, :rho, :gap_count, :n_points)
+    required = (:slice_index, :rho, :gap_count)
+    if !(:n_points in propertynames(df))
+        df.n_points = fill(missing, nrow(df))
+    end
     all(name -> name in propertynames(df), required) || error("Unexpected slice summary columns in $path")
     sort!(df, :slice_index)
     return df

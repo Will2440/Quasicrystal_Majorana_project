@@ -7,12 +7,12 @@ so the scope can be revised as results arrive.
 
 ## Current stage
 
-**Stage 1 — results scope.** The current deliverable is
-[01-results-scope.md](01-results-scope.md): a proposed set of results that
-could strengthen the paper's central story, with a separation between
-established manuscript results, open claims, and new targets. This is not yet
-the detailed research execution plan, and no simulations or manuscript edits
-were made for this scoping pass.
+**Stage 2 — analytical foundation.** The results scope is in
+[01-results-scope.md](01-results-scope.md). The first focused derivation is
+[02-lyapunov-transfer-matrix.md](02-lyapunov-transfer-matrix.md), which derives
+the bond-modulated zero-mode mapping and states the Lyapunov criterion with
+its assumptions. Its application to the Fibonacci phase-gap boundaries is a
+proposed validation programme, not yet a numerical result.
 
 The shared conversation is now available and has been incorporated. It adds
 the exact normal-state projection at \(\Delta=0\), a proposed finite-pairing

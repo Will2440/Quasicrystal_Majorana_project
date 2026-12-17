@@ -132,12 +132,13 @@ claiming a one-ratio universality.
 
 ### R2 — Derive and validate the finite-pairing transfer/Lyapunov criterion
 
-**Current status.** The shared conversation proposes an exact rescaling of
-the Majorana zero-mode recurrence for real positive bonds, followed by a
-thermodynamic Lyapunov criterion. The recurrence-level transformation and
-the bulk-invariant criterion are distinct claims; the latter, its sign, and
-its correspondence with this paper's SL invariant need validation. The
-draft's MP size-derivative classification remains heuristic.
+**Current status.** The exact recurrence rescaling and its transfer-matrix
+criterion are derived in
+[02-lyapunov-transfer-matrix.md](02-lyapunov-transfer-matrix.md), including
+the positivity regime and a uniform-chain consistency check. The criterion's
+agreement with this paper's finite-size SL invariant and Fibonacci boundaries
+still needs numerical validation. The draft's MP size-derivative
+classification remains heuristic.
 
 **Analytical target.** Starting from the manuscript's precise BdG convention,
 derive and check
