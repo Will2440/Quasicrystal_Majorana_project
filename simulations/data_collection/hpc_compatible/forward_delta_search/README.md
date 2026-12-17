@@ -187,6 +187,58 @@ pipeline, but its N=64 physics results are only a smoke test, not a
 finite-size comparison. The script prints the job ID and output directory;
 inspect the per-task logs and manifests there before launching N=1000.
 
+### Fixed-grid size scaling through N=10000
+
+`config/rho_array_full.jl` keeps the seven-rho list and full-resolution
+settings in one Julia config. Submit one size at a time with
+`runscripts/submit_full_rho_array.sh N`; every array task runs the full 121-Δ,
+15-point refinement, and 209-point μ-check workflow. The per-slice and total
+evaluation budgets scale with N. By default all seven rho tasks are eligible
+to run concurrently (12 CPUs each); set `FDS_ARRAY_CONCURRENCY=5` before the
+command if you need to throttle the array.
+
+This is the current fixed-grid protocol, **not an adaptive peak-convergence
+search**. It finds the highest count in the 121-point coarse Δ scan, samples 15
+Δ values around that coarse peak, and performs one 209-point-per-window μ
+check at one selected Δ. If the μ check raises the count, the task does not
+then refine Δ again; it also does not continue through nested μ grids until
+the expected `2*candidate_count` ceiling is reached. Treat its reported peak
+as the best observed on these grids, not a proof of the maximum. This matters
+because the N=200 study found all 200 transitions at a nearby Δ that the
+standard peak-centered check missed. A true convergence study needs to feed
+any μ-resolution count increase back into Δ refinement and repeat until the
+count stabilizes or reaches its ceiling.
+
+Suggested sizes and initial resource requests are:
+
+```bash
+bash runscripts/submit_full_rho_array.sh 2000 --time=06:00:00 --mem=64G
+bash runscripts/submit_full_rho_array.sh 3000 --time=12:00:00 --mem=64G
+bash runscripts/submit_full_rho_array.sh 5000 --time=24:00:00 --mem=64G
+bash runscripts/submit_full_rho_array.sh 10000 --time=4-00:00:00 --mem=128G
+```
+
+The N=5000 and N=10000 commands require explicit time limits; N=10000 also
+requires explicit memory. These are starting requests, not guaranteed runtime
+or evidence that the cluster permits those limits. The compute examples in
+this repository use 18-hour limits, so check the partition/account maximum
+before submitting the longer requests. Extrapolating the current N=1000
+task timing and the earlier N=200/N=500 scaling suggests roughly 2.5–4 hours
+per rho at N=2000, 5–9 hours at N=3000, 16–27 hours at N=5000, and 3–5 days
+at N=10000. This is provisional: the N=1000 task shown in the live log was
+still running, and the estimate should be updated from its completed stage
+manifests. Localiser fallbacks and cluster contention can move these
+substantially; N=10000 is not an overnight run at this resolution.
+
+Each command prints a distinct campaign directory for postprocessing with the
+same plotting and candidate-map commands above. If an array is too large for
+the allocation, reduce concurrency with, for example:
+
+```bash
+FDS_ARRAY_CONCURRENCY=5 bash runscripts/submit_full_rho_array.sh \
+  2000 --time=06:00:00 --mem=64G
+```
+
 To run locally from the repository root:
 
 ```bash

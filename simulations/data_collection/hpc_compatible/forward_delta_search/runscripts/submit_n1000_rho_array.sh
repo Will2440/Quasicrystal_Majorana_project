@@ -36,7 +36,7 @@ if ! type module >/dev/null 2>&1; then
     exit 1
 fi
 module load languages/julia/1.10.3
-TASK_COUNT="$(julia --startup-file=no --history-file=no \
+TASK_COUNT="$(FDS_SYSTEM_SIZE=1000 julia --startup-file=no --history-file=no \
     --project="$BOUNDARY_DIR" -e '
         cfg = include(ARGS[1])
         haskey(cfg, :rho_values) || error("Config is missing :rho_values")
@@ -54,7 +54,7 @@ julia --project="$BOUNDARY_DIR" "$BOUNDARY_DIR/setup_env.jl"
 cd "$FORWARD_DIR"
 JOB_ID="$(sbatch --parsable \
     --array="1-${TASK_COUNT}%${CONCURRENCY}" \
-    --export="ALL,FDS_FORWARD_DIR=$FORWARD_DIR,FDS_CAMPAIGN_ROOT=$CAMPAIGN_ROOT,FDS_ARRAY_CONFIG=$RHO_CONFIG" \
+    --export="ALL,FDS_FORWARD_DIR=$FORWARD_DIR,FDS_CAMPAIGN_ROOT=$CAMPAIGN_ROOT,FDS_ARRAY_CONFIG=$RHO_CONFIG,FDS_SYSTEM_SIZE=1000" \
     --output="$CAMPAIGN_ROOT/logs/n1000_%A_%a.out" \
     --error="$CAMPAIGN_ROOT/logs/n1000_%A_%a.err" \
     "$SBATCH_SCRIPT")"
