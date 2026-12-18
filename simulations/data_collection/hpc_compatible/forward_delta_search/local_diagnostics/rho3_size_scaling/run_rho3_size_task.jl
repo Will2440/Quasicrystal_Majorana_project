@@ -73,7 +73,7 @@ function write_size_outputs(size_root, result, N, settings)
         delta_max=settings[:delta_max],
         delta_count=settings[:delta_count],
         kappa_mode="two_delta_over_N",
-        mu0_localizer_skipped=Bool(cfg[:skip_mu0_localizer]),
+        mu0_localizer_skipped=Bool(settings[:skip_mu0_localizer]),
         seed_points_per_window=settings[:seed_points_per_window],
         targeted_frontiers=nrow(curve),
         total_localizer_points=result.total_points,

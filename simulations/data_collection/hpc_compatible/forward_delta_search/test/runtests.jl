@@ -6,6 +6,11 @@ include(joinpath(@__DIR__, "..", "master.jl"))
 
 const Search = ForwardDeltaSearch.ForwardDeltaSearchCore
 
+module Rho3SizeTaskTest
+include(joinpath(@__DIR__, "..", "local_diagnostics", "rho3_size_scaling",
+    "run_rho3_size_task.jl"))
+end
+
 @testset "Forward-Delta scheduling and spectral candidate windows" begin
     cfg = Dict{Symbol,Any}(
         :rho => 1.5,
@@ -61,6 +66,41 @@ const Search = ForwardDeltaSearch.ForwardDeltaSearchCore
     @test_throws ArgumentError Search.candidate_seed_points(
         [0.5], 2.0, 0.1, (0.0, 1.0);
         window_factor=1.0, minimum_window=0.0, points_per_window=4)
+end
+
+@testset "Rho=3 size output manifest" begin
+    mktempdir() do directory
+        run_root = joinpath(directory, "run")
+        mkpath(run_root)
+        CSV.write(joinpath(run_root, "point_summary.csv"), DataFrame(
+            scan_role=["targeted", "reference", "targeted"],
+            Delta=[0.02, 0.01, 0.03],
+            n_transitions=[2, 1, 3],
+        ))
+        result = (
+            run_root=run_root,
+            status="completed",
+            total_points=12,
+            wall_seconds=4.5,
+        )
+        settings = Dict{Symbol,Any}(
+            :delta_min => 0.01,
+            :delta_max => 0.03,
+            :delta_count => 3,
+            :skip_mu0_localizer => true,
+            :seed_points_per_window => 5,
+        )
+
+        Rho3SizeTaskTest.write_size_outputs(directory, result, 1500, settings)
+
+        curve = CSV.read(joinpath(directory, "transition_curve.csv"), DataFrame)
+        @test curve.Delta == [0.02, 0.03]
+        @test curve.transitions == [2, 3]
+        manifest = CSV.read(joinpath(directory, "size_manifest.csv"), DataFrame)
+        @test only(manifest.mu0_localizer_skipped)
+        @test only(manifest.targeted_frontiers) == 2
+        @test only(manifest.total_localizer_points) == 12
+    end
 end
 
 @testset "Small forward-Delta localiser run and reference diagnostics" begin
