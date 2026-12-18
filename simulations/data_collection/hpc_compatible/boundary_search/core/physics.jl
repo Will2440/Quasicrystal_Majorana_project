@@ -5,7 +5,8 @@ using SparseArrays
 using KrylovKit
 using Statistics
 
-export evaluate_specloc_point
+export evaluate_specloc_point,
+       np_calc_specloc_signature_sparse_ldlt_diagnostic
 
 function np_create_bdg_hamiltonian(
     N::Int,
@@ -65,36 +66,74 @@ function build_operators_block_basis(N::Int)
     return X, Gamma
 end
 
-function np_calc_specloc_signature_sparse_ldlt(
+function np_calc_specloc_signature_sparse_ldlt_diagnostic(
     L::SparseMatrixCSC{Float64, Int};
     max_shift_tries::Int=6,
     base_shift::Float64=1e-12
-)::Int
+)
     M = Symmetric(L)
     shift = 0.0
+    retry_count = 0
+    last_retry_error = ""
+    last_attempted_shift = shift
 
     for _ in 0:max_shift_tries
+        last_attempted_shift = shift
         try
             F = ldlt(M; shift=shift)
             LDmat = sparse(F.LD)
             Dvals = diag(LDmat)
             pivot_scale = max(maximum(abs, Dvals), 1.0)
-            if minimum(abs, Dvals) <= sqrt(eps(Float64)) * pivot_scale
+            minimum_abs_pivot = minimum(abs, Dvals)
+            relative_residual = missing
+            if minimum_abs_pivot <= sqrt(eps(Float64)) * pivot_scale
                 reconstruction = sparse(F)
                 relative_residual = norm(
                     reconstruction - (L + shift * I), Inf) / max(norm(L, Inf), 1.0)
                 if !isfinite(relative_residual) || relative_residual > 1e-10
-                    @warn "Sparse localizer LDLT reconstruction is unstable; using dense inertia" residual=relative_residual shift=shift maxlog=5
                     vals = eigvals(Symmetric(Matrix(L)))
-                    return count(vals .> 0.0) - count(vals .< 0.0)
+                    dense_zero_threshold = sqrt(eps(Float64)) *
+                        max(norm(L, Inf), 1.0)
+                    return (
+                        signature=count(vals .> 0.0) - count(vals .< 0.0),
+                        method="dense_residual_fallback",
+                        used_dense_fallback=true,
+                        shift=shift,
+                        attempt_count=retry_count + 1,
+                        retry_count=retry_count,
+                        last_retry_error=last_retry_error,
+                        minimum_abs_pivot=minimum_abs_pivot,
+                        pivot_scale=pivot_scale,
+                        reconstruction_residual=relative_residual,
+                        dense_minimum_abs_eigenvalue=minimum(abs, vals),
+                        dense_zero_threshold=dense_zero_threshold,
+                        dense_near_zero_count=count(
+                            value -> abs(value) <= dense_zero_threshold, vals),
+                    )
                 end
             end
             n_pos = count(x -> x > 0.0, Dvals)
             n_neg = count(x -> x < 0.0, Dvals)
-            return n_pos - n_neg
+            return (
+                signature=n_pos - n_neg,
+                method=shift == 0.0 ? "ldlt_unshifted" : "ldlt_shifted",
+                used_dense_fallback=false,
+                shift=shift,
+                attempt_count=retry_count + 1,
+                retry_count=retry_count,
+                last_retry_error=last_retry_error,
+                minimum_abs_pivot=minimum_abs_pivot,
+                pivot_scale=pivot_scale,
+                reconstruction_residual=relative_residual,
+                dense_minimum_abs_eigenvalue=missing,
+                dense_zero_threshold=missing,
+                dense_near_zero_count=missing,
+            )
         catch err
             estr = string(typeof(err))
             if err isa LinearAlgebra.ZeroPivotException || occursin("CHOLMOD", estr) || occursin("Pivot", estr)
+                retry_count += 1
+                last_retry_error = estr
                 shift = shift == 0.0 ? base_shift : shift * 10.0
                 continue
             else
@@ -104,7 +143,36 @@ function np_calc_specloc_signature_sparse_ldlt(
     end
 
     vals = eigvals(Symmetric(Matrix(L)))
-    return count(vals .> 0.0) - count(vals .< 0.0)
+    dense_zero_threshold = sqrt(eps(Float64)) * max(norm(L, Inf), 1.0)
+    return (
+        signature=count(vals .> 0.0) - count(vals .< 0.0),
+        method="dense_retry_exhaustion_fallback",
+        used_dense_fallback=true,
+        shift=last_attempted_shift,
+        attempt_count=retry_count,
+        retry_count=retry_count,
+        last_retry_error=last_retry_error,
+        minimum_abs_pivot=missing,
+        pivot_scale=missing,
+        reconstruction_residual=missing,
+        dense_minimum_abs_eigenvalue=minimum(abs, vals),
+        dense_zero_threshold=dense_zero_threshold,
+        dense_near_zero_count=count(
+            value -> abs(value) <= dense_zero_threshold, vals),
+    )
+end
+
+function np_calc_specloc_signature_sparse_ldlt(
+    L::SparseMatrixCSC{Float64, Int};
+    max_shift_tries::Int=6,
+    base_shift::Float64=1e-12
+)::Int
+    result = np_calc_specloc_signature_sparse_ldlt_diagnostic(
+        L; max_shift_tries=max_shift_tries, base_shift=base_shift)
+    if result.used_dense_fallback
+        @warn "Sparse localizer LDLT used dense inertia fallback" method=result.method residual=result.reconstruction_residual shift=result.shift maxlog=5
+    end
+    return result.signature
 end
 
 function np_calc_specloc_low_lying_shift_invert(

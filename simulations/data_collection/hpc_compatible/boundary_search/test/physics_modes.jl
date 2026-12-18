@@ -42,7 +42,34 @@ end
     dense_signature = count(>(0.0), dense_values) - count(<(0.0), dense_values)
 
     @test minimum(abs, dense_values) > 1e-6
+    diagnostic = physics.np_calc_specloc_signature_sparse_ldlt_diagnostic(localizer)
+    @test diagnostic.signature == dense_signature
+    @test diagnostic.used_dense_fallback
+    @test diagnostic.method == "dense_residual_fallback"
+    @test diagnostic.reconstruction_residual > 1e-10
+    @test isfinite(diagnostic.dense_minimum_abs_eigenvalue)
+    @test diagnostic.dense_near_zero_count == 0
     @test physics.np_calc_specloc_signature_sparse_ldlt(localizer) == dense_signature
+end
+
+@testset "sparse LDLT diagnostics distinguish shifted and dense paths" begin
+    physics = BoundarySearch.DynamicPhysics
+    size = 6
+    sequence = [isodd(index) ? 1 : 2 for index in 1:size]
+    hamiltonian = physics.sparse_real_bdg_hamiltonian(
+        size, [1.0, 1.5], 0.73, 0.12, sequence)
+    position, gamma = physics.build_operators_block_basis(size)
+    localizer = hamiltonian +
+        0.03 .* (gamma * sparse(Diagonal(position.diag .- size / 2)))
+    diagnostic = physics.np_calc_specloc_signature_sparse_ldlt_diagnostic(localizer)
+
+    @test diagnostic.method in ("ldlt_unshifted", "ldlt_shifted")
+    @test !diagnostic.used_dense_fallback
+    @test diagnostic.attempt_count == diagnostic.retry_count + 1
+    @test diagnostic.signature ==
+        physics.np_calc_specloc_signature_sparse_ldlt(localizer)
+    @test isfinite(diagnostic.minimum_abs_pivot)
+    @test ismissing(diagnostic.dense_minimum_abs_eigenvalue)
 end
 
 @testset "localizer calculation modes" begin

@@ -9,12 +9,16 @@ from collections import defaultdict
 from pathlib import Path
 
 import matplotlib.pyplot as plt
+from matplotlib.colors import BoundaryNorm, ListedColormap
 from matplotlib.lines import Line2D
+from matplotlib.cm import ScalarMappable
 import numpy as np
 
 
 MARKERS = {200: "o", 500: "s", 1000: "^"}
 LINE_STYLES = {200: "-", 500: "--", 1000: "-."}
+REFERENCE_MARKER = "D"
+REFERENCE_LINE_STYLE = ":"
 
 
 def parse_curve(source, label):
@@ -25,6 +29,7 @@ def parse_curve(source, label):
             "rho": float(row["rho"]),
             "Delta": float(row["Delta"]),
             "count": int(row["total_transitions"]),
+            "kappa": float(row["kappa"]),
             "source": label,
         })
     return rows
@@ -74,8 +79,11 @@ def load_curves(path):
     return size, dict(by_rho)
 
 
-def plot_curves(datasets, output):
-    rhos = sorted(set().union(*(set(curves) for curves in datasets.values())))
+def plot_curves(datasets, output, reference_curves=None):
+    rho_sets = [set(curves) for curves in datasets.values()]
+    if reference_curves is not None:
+        rho_sets.append(set(reference_curves))
+    rhos = sorted(set().union(*rho_sets))
     colors = plt.get_cmap("viridis")(np.linspace(0.05, 0.95, len(rhos)))
     figure, (count_axis, normalized_axis) = plt.subplots(
         2, 1, figsize=(12, 9), sharex=True)
@@ -100,6 +108,48 @@ def plot_curves(datasets, output):
             count_axis.plot(deltas, counts, **options)
             normalized_axis.plot(deltas, normalized, **options)
 
+    red_colorbar = None
+    if reference_curves is not None:
+        reference_rhos = sorted(reference_curves)
+        red_palette = plt.get_cmap("Reds")(
+            np.linspace(0.35, 0.9, len(reference_rhos)))
+        red_cmap = ListedColormap(red_palette)
+        if len(reference_rhos) == 1:
+            boundaries = [reference_rhos[0] - 0.5, reference_rhos[0] + 0.5]
+        else:
+            midpoints = [
+                (left + right) / 2
+                for left, right in zip(reference_rhos, reference_rhos[1:])
+            ]
+            boundaries = [
+                reference_rhos[0] - (reference_rhos[1] - reference_rhos[0]) / 2,
+                *midpoints,
+                reference_rhos[-1] +
+                (reference_rhos[-1] - reference_rhos[-2]) / 2,
+            ]
+        red_norm = BoundaryNorm(boundaries, red_cmap.N)
+        red_colors = {
+            rho: red_cmap(red_norm(rho)) for rho in reference_rhos
+        }
+        for rho, curve in reference_curves.items():
+            deltas = [row["Delta"] for row in curve]
+            counts = [row["count"] for row in curve]
+            color = red_colors[rho]
+            options = {
+                "color": color,
+                "linestyle": REFERENCE_LINE_STYLE,
+                "marker": REFERENCE_MARKER,
+                "markersize": 3,
+                "markevery": max(1, len(curve) // 14),
+                "linewidth": 1.35,
+                "zorder": 4,
+            }
+            count_axis.plot(deltas, counts, **options)
+            normalized_axis.plot(
+                deltas, [count / 1000 for count in counts], **options)
+        red_colorbar = ScalarMappable(norm=red_norm, cmap=red_cmap)
+        red_colorbar.set_array([])
+
     count_axis.set_xscale("log")
     count_axis.set_ylabel("Detected transitions")
     count_axis.set_title("Transition count vs pairing Δ")
@@ -119,24 +169,43 @@ def plot_curves(datasets, output):
     size_handles = [
         Line2D(
             [0], [0], color="black", marker=MARKERS.get(N, "D"),
-            linestyle=LINE_STYLES.get(N, ":"), label=f"N={N}")
+            linestyle=LINE_STYLES.get(N, ":"), label=f"N={N}, κ=2Δ/N")
         for N in sorted(datasets)
     ]
+    if reference_curves is not None:
+        size_handles.append(Line2D(
+            [0], [0], color="red", marker=REFERENCE_MARKER,
+            linestyle=REFERENCE_LINE_STYLE,
+            label="N=1000, κ=2Δ/500"))
     missing_n1000 = sorted(
         rho for rho in rhos if rho not in datasets.get(1000, {}))
-    availability = (
-        "N=1000 unavailable for ρ=" +
-        ", ".join(f"{rho:g}" for rho in missing_n1000)
-        if missing_n1000 else "All plotted ρ values have N=1000 data"
-    )
-    figure.text(0.5, 0.965, availability, ha="center", fontsize=9)
+    availability_parts = []
+    if missing_n1000:
+        availability_parts.append(
+            "N=1000, κ=2Δ/N unavailable for ρ=" +
+            ", ".join(f"{rho:g}" for rho in missing_n1000))
+    if reference_curves is not None:
+        availability_parts.append(
+            "Red curves: N=1000, κ=2Δ/500; red shades encode ρ")
+    availability = "; ".join(availability_parts)
+    if availability:
+        figure.text(0.5, 0.965, availability, ha="center", fontsize=9)
     figure.legend(
-        handles=rho_handles, loc="upper center", bbox_to_anchor=(0.5, 0.935),
+        handles=rho_handles, title="ρ, κ=2Δ/N curves",
+        loc="upper center", bbox_to_anchor=(0.45, 0.935),
         ncol=min(7, len(rho_handles)), frameon=False)
     figure.legend(
         handles=size_handles, loc="lower center", bbox_to_anchor=(0.5, 0.015),
         ncol=len(size_handles), frameon=False)
-    figure.subplots_adjust(top=0.86, bottom=0.12, hspace=0.23)
+    figure.subplots_adjust(
+        top=0.80, bottom=0.12, hspace=0.23,
+        right=0.88 if red_colorbar is not None else 0.98)
+    if red_colorbar is not None:
+        colorbar = figure.colorbar(
+            red_colorbar, ax=[count_axis, normalized_axis],
+            location="right", pad=0.025, ticks=reference_rhos)
+        colorbar.set_ticklabels([f"{rho:g}" for rho in reference_rhos])
+        colorbar.set_label("ρ for red curves\n(N=1000, κ=2Δ/500)")
 
     output.parent.mkdir(parents=True, exist_ok=True)
     figure.savefig(output, dpi=180)
@@ -150,6 +219,9 @@ def main():
     parser.add_argument("n500_study", type=Path)
     parser.add_argument("n1000_study", type=Path,
                         help="N=1000 campaign directory or .tar archive")
+    parser.add_argument(
+        "--n1000-kappa-ref500", type=Path,
+        help="Overlay N=1000 curves using the fixed κ=2Δ/500 policy")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
 
@@ -164,11 +236,33 @@ def main():
                 f"{path} contains N={size}; expected N={expected_size}")
         datasets[size] = curves
 
+    reference_curves = None
+    if args.n1000_kappa_ref500 is not None:
+        reference_size, reference_curves = load_curves(
+            args.n1000_kappa_ref500)
+        if reference_size != 1000:
+            raise SystemExit(
+                "Reference-kappa overlay must contain N=1000 data, "
+                f"found N={reference_size}")
+        for rho, curve in reference_curves.items():
+            for row in curve:
+                expected_kappa = 2 * row["Delta"] / 500
+                if not np.isclose(
+                        row["kappa"], expected_kappa, rtol=1e-9, atol=0.0):
+                    raise SystemExit(
+                        f"Unexpected kappa for rho={rho:g}, "
+                        f"Delta={row['Delta']:g}: {row['kappa']:g}")
+
     output = args.output
     if output is None:
-        source = args.n1000_study.expanduser().resolve()
-        output = source.parent / f"{source.stem}_transitions_vs_delta.png"
-    plot_curves(datasets, output.expanduser().resolve())
+        source_arg = args.n1000_kappa_ref500 or args.n1000_study
+        source = source_arg.expanduser().resolve()
+        suffix = (
+            "_kappa_ref500_overlay_transitions_vs_delta.png"
+            if reference_curves is not None else "_transitions_vs_delta.png"
+        )
+        output = source.parent / f"{source.stem}{suffix}"
+    plot_curves(datasets, output.expanduser().resolve(), reference_curves)
 
 
 if __name__ == "__main__":

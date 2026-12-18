@@ -31,6 +31,6 @@ download_bp() {
         return 1
     }
 
-    rsync -a --human-readable --info=progress2 --partial --protect-args \
+    rsync -a --human-readable --progress --partial \
         -e ssh -- "bp1-acrc:$remote_path" "$destination/"
 }

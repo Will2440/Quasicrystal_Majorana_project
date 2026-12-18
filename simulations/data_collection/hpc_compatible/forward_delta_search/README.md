@@ -273,6 +273,96 @@ The search writes to a unique run directory under `runs/` and updates
 `runs/latest_run_root.txt`. An in-run `STOP_REQUESTED` file or the workspace
 `STOP_REQUESTED` file stops the run after preserving completed scan data.
 
+### Rho=3 power-law breakdown versus system size
+
+The focused diagnostic in `local_diagnostics/rho3_size_scaling/` runs only
+`rho=3.0`, using `kappa=2*Delta/N` and the same 33-point logarithmic Delta grid
+from `1e-4` to `0.02` for every N. It skips peak refinement, dense reference
+scans, and onset bisection; those are not needed for this first-pass tail
+comparison. The lower limit extends one decade below the `Delta=1e-3` target.
+The analyzer fits a continuous two-slope model to the high-Delta flank only.
+It uses the peak solely to select that flank, not as the reported diagnostic
+or size-selection metric. A break is reported only when a two-slope model
+improves BIC by at least 6; its bracketing Delta samples must both be below
+`1e-3` to qualify. If the bracket straddles the target, the result is marked
+for refinement. A detected break is provisional and should be refined in
+Delta/mu before fixing the final N.
+
+Run the sizes sequentially so the first size satisfying the target can be
+selected without paying for larger runs unnecessarily. Reuse one campaign
+directory for the size ladder:
+
+```bash
+bash runscripts/submit_rho3_size_sweep.sh 1000 runs/rho3_size_scaling_test
+python3 local_diagnostics/rho3_size_scaling/analyze_rho3_size_scaling.py \
+  runs/rho3_size_scaling_test
+# If the break is not below 1e-3, submit the next size and analyze again:
+bash runscripts/submit_rho3_size_sweep.sh 2000 runs/rho3_size_scaling_test
+python3 local_diagnostics/rho3_size_scaling/analyze_rho3_size_scaling.py \
+  runs/rho3_size_scaling_test
+```
+
+Repeat with N=2000, 3000, and larger only if needed. The submitter defaults to
+12 CPUs, 64 GB, and an 18-hour limit; a permitted override can be passed after
+the campaign path, for example `--time=36:00:00`. The campaign contains
+`N<system-size>/transition_curve.csv`, a combined
+`powerlaw_breakdown_summary.csv`, and `rho3_powerlaw_breakdown.png`. If Slurm
+ends a task at its time limit, the search preserves completed Delta frontiers
+and the analyzer marks the curve incomplete rather than treating it as a
+resolved breakdown.
+
+The previous N=3000 logs at rho=1.0–1.1 show ETA-based estimates of roughly
+42–66 hours for the 121-frontier coarse sweep alone; the N=4000 logs reached
+only 5/121 frontiers, before ETA estimation started. These are estimates, not
+measured completion times, and are not directly transferable to rho=3. The
+new 33-frontier sweep is substantially smaller, but N=3000 may still approach
+the default 18-hour limit, and the available N=4000 logs do not support a
+reliable standalone runtime estimate.
+
+### Sparse-LDLT fallback tracking trial
+
+`local_diagnostics/fallback_tracking_trial/` profiles the sparse inertia
+calculation independently of transition detection. Its default N=500 trial
+samples nine evenly spaced rho values from 1 to 3 (step 0.25), nine
+logarithmic Delta values from `1e-5` to `0.02`, 31 uniformly spaced `u`
+values across `[0, 1.2]`, and the usual three spatial centers. It holds
+`kappa=2*Delta/N`, giving 7,533 localizer evaluations for the complete
+campaign. This is a fixed-grid diagnostic, not a topology or transition-count
+result. The system size can be overridden as the submitter's second argument.
+
+The physics helper now distinguishes unshifted LDLT, shifted LDLT, dense
+fallback after an unstable reconstruction, and dense fallback after exhausting
+recognized pivot/CHOLMOD retries. For each localizer it records the attempted
+shift, retry count and last error type, minimum LDLT pivot, reconstruction
+residual, dense minimum-absolute eigenvalue, and near-zero count using the
+reported scale-dependent threshold. Existing callers still receive the same
+integer signature and retain a capped warning; this trial calls the diagnostic
+helper directly so its event counts are not hidden by warning log limits.
+
+On the cluster, from `forward_delta_search`:
+
+```bash
+bash runscripts/submit_fallback_tracking_trial.sh
+# Optional campaign location and system size:
+bash runscripts/submit_fallback_tracking_trial.sh \
+  runs/fallback_tracking_N500_trial 500
+```
+
+The job requests one CPU, 16 GB, and one hour on the test partition. It runs
+one job rather than an array, so it remains within the test-partition task
+concurrency limit. Outputs include one `fallback_diagnostics_rho_*.csv` per
+rho, the combined `fallback_diagnostics.csv`, and
+`fallback_summary_by_rho_delta.csv` with exact counts and fallback fractions
+for every sampled rho/Delta pair. The manifest records completed rho values
+so partial output remains identifiable if the time limit is reached.
+
+The sampled fallback fraction is specific to this N, kappa prescription, and
+uniform mu grid. Use the event data to identify whether fallbacks cluster near
+particular rho/Delta/mu regions and whether they are caused by unstable
+reconstruction or pivot-retry exhaustion; then test a targeted sparse-LDLT
+change against the same grid and compare signatures before changing production
+search behavior.
+
 ## Outputs and performance diagnostics
 
 - `delta_zero_candidates.csv`: signed zero-pairing normal eigenvalues in the

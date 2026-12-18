@@ -340,9 +340,14 @@ size. The N=1000 archive may contain only a subset of the rho values.
 python3 plot_transition_count_vs_delta.py \
   runs/rho_interpolation_N200_2026-12-16_23-19-10 \
   runs/rho_interpolation_N500_2026-12-16_21-14-37 \
-  ../../runs/rho_interpolation_N1000_2026-12-17_00-02-35.tar
+  ../../runs/rho_interpolation_N1000_2026-12-17_00-02-35.tar \
+  --n1000-kappa-ref500 \
+  ../../runs/rho_interpolation_N1000_kappa_ref500_2026-12-17_13-28-51.tar
 ```
 
 The default output is saved beside the N=1000 input as
-`<N1000-study>_transitions_vs_delta.png`. A campaign directory can be passed
-instead of a tar archive once its files are available locally.
+`<N1000-study>_kappa_ref500_overlay_transitions_vs_delta.png` when the
+reference-kappa overlay is supplied. The standard N=1000 curves use the
+viridis rho colors; the fixed-reference curves use red shades by rho and are
+labeled `N=1000, κ=2Δ/500`. A campaign directory can be passed instead of a
+tar archive once its files are available locally.
