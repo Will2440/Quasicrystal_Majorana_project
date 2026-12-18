@@ -3,6 +3,7 @@ function rho3_size_scaling_config(N::Integer)
     return Dict{Symbol,Any}(
         :N => Int(N),
         :rho => 3.0,
+        :skip_mu0_localizer => true,
         :delta_min => 1e-4,
         :delta_max => 0.02,
         :delta_count => 33,

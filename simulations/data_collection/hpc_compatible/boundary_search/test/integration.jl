@@ -44,7 +44,8 @@ end
         slice_path = joinpath(run.run_root, "slices", "slice_0001")
         points = BoundarySearch.BoundaryStorage.unpack_table(
             JLD2.load(joinpath(slice_path, "slice_data.jld2"), "point_results"))
-        @test nrow(points) >= 3
+        @test nrow(points) == 2
+        @test all(points.mu .!= 0.0)
         @test all(isfinite, points.gap_min)
         @test all(points.mu .≈ points.u .* points.mu_critical)
         @test all(value -> parse(Float64, value) ≈ 2 * cfg[:Delta] / cfg[:N], points.kappa_values)
@@ -54,6 +55,7 @@ end
         summary_table = BoundarySearch.BoundaryStorage.unpack_table(
             JLD2.load(joinpath(run.run_root, "run_summary.jld2"), "slice_summary_table"))
         @test nrow(summary_table) == 1
+        @test only(summary_table.mu0_localizer_skipped)
         @test !isfile(joinpath(run.run_root, "slice_summary.csv"))
         @test run.storage_seconds > 0
         @test run.wall_seconds >= run.storage_seconds
@@ -144,8 +146,15 @@ end
         @test run.stop_reason == "completed"
         @test length(run.results) == 2
         for row in run.results
-            @test row.n_baseline == max(3, ceil(Int, row.mu_critical / 0.1) + 1)
-            @test row.mu_critical / (row.n_baseline - 1) <= 0.1
+            @test row.n_baseline ==
+                max(3, ceil(Int, row.mu_critical / 0.1) + 1) - 1
+            slice_path = joinpath(run.run_root, "slices",
+                "slice_$(lpad(row.execution_id, 4, '0'))")
+            points = CSV.read(joinpath(slice_path, "point_results.csv"),
+                DataFrame)
+            mus = sort(Float64.(points.mu))
+            @test first(mus) > 0.0
+            @test maximum(diff(mus)) <= 0.1 + 1e-12
         end
         @test last(run.results).n_baseline > first(run.results).n_baseline
         cfg[:mu_baseline_spacing_max] = 0.0
@@ -280,8 +289,13 @@ end
             end
             if scenario != :stable
                 @test last_result.n_exclusions == 0
-                @test count(==("fallback_baseline"), points.stage) == cfg[:u_baseline_points]
-                @test all(any(isapprox(point, observed; atol=1e-12) for observed in points.u) for point in range(0.0, 1.0; length=41))
+                fallback_grid = filter(!iszero,
+                    range(0.0, 1.0; length=cfg[:u_baseline_points]))
+                @test count(==("fallback_baseline"), points.stage) ==
+                    length(fallback_grid)
+                @test !any(iszero, points.u)
+                @test all(any(isapprox(point, observed; atol=1e-12)
+                    for observed in points.u) for point in fallback_grid)
             else
                 @test last_result.gap_count == 1
                 @test length(last_result.transitions) == 2
@@ -405,7 +419,7 @@ end
         run = BoundarySearch.run_search(cfg)
         @test run.stop_reason == "stop_requested"
         @test length(run.results) == 1
-        @test run.total_points == cfg[:u_baseline_points] + 1
+        @test run.total_points == cfg[:u_baseline_points] # one skipped origin, one point in the next slice
         @test nrow(CSV.read(joinpath(run.run_root, "slices", "slice_0002", "point_results.csv"), DataFrame)) == 1
         rm(cfg[:global_stop_file])
         write(cfg[:global_stop_file], "stop")

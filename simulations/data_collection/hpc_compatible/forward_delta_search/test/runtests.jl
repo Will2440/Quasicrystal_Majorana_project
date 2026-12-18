@@ -77,6 +77,8 @@ end
         cfg[:max_points_per_slice] = 1_000
         cfg[:max_total_points] = 8_000
         cfg[:onset_probe_budget] = 1
+        cfg[:skip_mu0_localizer] = true
+        cfg[:storage_mode] = :verbose
         cfg[:quiet_scan_logs] = true
         cfg[:output_root] = joinpath(directory, "runs")
         cfg[:run_root_pointer_file] = joinpath(directory, "latest_run.txt")
@@ -103,6 +105,14 @@ end
         @test nrow(points) == 2
         @test issorted(points.Delta)
         @test all(points.n_seed_points .> 0)
+        @test all(points.mu0_localizer_skipped)
+        slice_dirs = readdir(joinpath(result.run_root, "slices"); join=true)
+        for slice_dir in slice_dirs
+            point_path = joinpath(slice_dir, "point_results.csv")
+            isfile(point_path) || continue
+            measured = CSV.read(point_path, DataFrame)
+            @test all(Float64.(measured.u) .!= 0.0)
+        end
         comparisons = CSV.read(
             joinpath(result.run_root, "reference_comparison.csv"), DataFrame)
         @test nrow(comparisons) == 2

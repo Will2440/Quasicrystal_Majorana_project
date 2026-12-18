@@ -247,7 +247,8 @@ function output_columns()
     return (
         point=[:execution_id, :Delta, :rho, :gap_count, :n_transitions,
             :n_points, :n_baseline, :n_seed_points, :n_candidate_locations,
-            :n_tracked_predictions, :fallback, :scan_role],
+            :n_tracked_predictions, :fallback, :scan_role,
+            :mu0_localizer_skipped],
         transition=[:execution_id, :Delta, :transition_index, :track_id,
             :mu, :mu_lo, :mu_hi, :phase_lo, :phase_hi, :converged,
             :predicted_mu, :prediction_residual_mu, :candidate_rank,
@@ -311,6 +312,7 @@ function save_results(run_root, points, transitions, comparisons,
         println(io, "julia_threads=$(Threads.nthreads())")
         println(io, "blas_threads=$(BLAS.get_num_threads())")
         println(io, "kappa_mode=$(cfg[:kappa_mode])")
+        println(io, "mu0_localizer_skipped=$(get(cfg, :skip_mu0_localizer, true))")
     end
 end
 
@@ -396,7 +398,8 @@ function run_search(cfg::Dict{Symbol,Any}; progress_callback=nothing)
                 n_seed_points=targeted.n_spectral_seed_points,
                 n_candidate_locations=length(candidates),
                 n_tracked_predictions=length(predictions),
-                fallback=targeted.fallback, scan_role="targeted")])
+                fallback=targeted.fallback, scan_role="targeted",
+                mu0_localizer_skipped=targeted.mu0_localizer_skipped)])
             for (transition_index, transition) in enumerate(targeted.transitions)
                 track_id = ids[transition_index]
                 prediction = get(predicted_by_id, track_id, nothing)

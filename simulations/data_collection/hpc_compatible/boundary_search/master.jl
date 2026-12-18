@@ -59,6 +59,8 @@ function validate_config(cfg::Dict{Symbol,Any})
     for key in (:calc_invariant, :calc_lowest_evals)
         get(cfg, key, true) isa Bool || error("$key must be boolean")
     end
+    get(cfg, :skip_mu0_localizer, true) isa Bool ||
+        error("skip_mu0_localizer must be boolean")
     get(cfg, :calc_invariant, true) || error("Boundary search requires calc_invariant=true to classify phases")
     bounds = Float64.(cfg[:u_range])
     length(bounds) == 2 && all(isfinite, bounds) && bounds[1] < bounds[2] || error("u_range must have finite increasing bounds")
@@ -226,6 +228,10 @@ function scan_slice(value, execution_id, cfg, ctx, predictions, exclusions, tota
     baseline_count = baseline_point_count(cfg[:u_range], baseline_target, params.mu_critical,
         get(cfg, :mu_baseline_spacing_max, nothing))
     plan = plan_grid(cfg[:u_range], baseline_count, exclusions, cfg[:audit_points_per_interval])
+    skip_mu0_localizer = get(cfg, :skip_mu0_localizer, true)
+    if skip_mu0_localizer
+        filter!(point -> point != 0.0, plan.points)
+    end
     samples = Dict{Float64,NamedTuple}()
     observations = NamedTuple[]
     fallback = ""
@@ -241,10 +247,14 @@ function scan_slice(value, execution_id, cfg, ctx, predictions, exclusions, tota
         upper = min(cfg[:u_range][2], prediction.u + prediction.band_half_width)
         append!(predicted_points, range(lower, upper; length=prediction_count))
     end
-    filter!(point -> !any(interval -> interval[1] < point < interval[2], active_exclusions), predicted_points)
+    filter!(point ->
+        (!skip_mu0_localizer || point != 0.0) &&
+        !any(interval -> interval[1] < point < interval[2], active_exclusions),
+        predicted_points)
     requested_seed_points = sort!(unique!(Float64[
         point for point in spectral_seed_points
-        if isfinite(point) && cfg[:u_range][1] <= point <= cfg[:u_range][2]
+        if isfinite(point) && cfg[:u_range][1] <= point <= cfg[:u_range][2] &&
+            (!skip_mu0_localizer || point != 0.0)
     ]))
     seed_points = filter(point ->
         !any(interval -> interval[1] < point < interval[2], active_exclusions),
@@ -269,6 +279,7 @@ function scan_slice(value, execution_id, cfg, ctx, predictions, exclusions, tota
 
     function evaluate_many(points, stage; force=false)
         remaining = sort!(unique!(Float64[point for point in points if force || !haskey(samples, point)]))
+        skip_mu0_localizer && filter!(point -> point != 0.0, remaining)
         workers = min(Int(cfg[:n_eval_workers]), Threads.nthreads())
         for offset in 1:workers:length(remaining)
             check_stop(stop_files)
@@ -338,7 +349,9 @@ function scan_slice(value, execution_id, cfg, ctx, predictions, exclusions, tota
         end
         if !isempty(fallback)
             active_exclusions = Tuple{Float64,Float64}[]
-            evaluate_many(plan_grid(cfg[:u_range], baseline_count, [], 0).points, "fallback_baseline"; force=true)
+            fallback_points = plan_grid(cfg[:u_range], baseline_count, [], 0).points
+            skip_mu0_localizer && filter!(point -> point != 0.0, fallback_points)
+            evaluate_many(fallback_points, "fallback_baseline"; force=true)
             evaluate_many(predicted_points, "planned")
             evaluate_many(requested_seed_points, "spectral_seed")
         else
@@ -366,7 +379,9 @@ function scan_slice(value, execution_id, cfg, ctx, predictions, exclusions, tota
             end
             if !isempty(fallback)
                 active_exclusions = Tuple{Float64,Float64}[]
-                evaluate_many(plan_grid(cfg[:u_range], baseline_count, [], 0).points, "fallback_baseline"; force=true)
+                fallback_points = plan_grid(cfg[:u_range], baseline_count, [], 0).points
+                skip_mu0_localizer && filter!(point -> point != 0.0, fallback_points)
+                evaluate_many(fallback_points, "fallback_baseline"; force=true)
             end
         end
         transitions = NamedTuple[]
@@ -402,6 +417,8 @@ function scan_slice(value, execution_id, cfg, ctx, predictions, exclusions, tota
             n_baseline=length(plan.points), n_predictions=length(predictions),
             n_spectral_seed_points=count(row -> row.stage == "spectral_seed", observations),
             n_exclusions=length(active_exclusions), fallback=fallback, elapsed_seconds=time()-started)
+        slice_result = merge(slice_result,
+            (mu0_localizer_skipped=skip_mu0_localizer,))
     finally
         storage_started = time()
         save_slice_data(directory, get(cfg, :storage_mode, :verbose),
@@ -433,7 +450,9 @@ function save_run(run_root, cfg, ctx, results, boundary_rows, tracks, onsets, pe
         gamma=ctx.gamma, phason=ctx.phason, julia_threads=Threads.nthreads(), blas_threads=BLAS.get_num_threads(),
         provenance="Point rows are actual evaluations; boundaries are brackets of measured samples. Exclusions are provisional, and equal gap counts do not exclude onsets.")
     if get(cfg, :storage_mode, :verbose) == :verbose
-        write_rows(joinpath(run_root, "slice_summary.csv"), summaries, [:sequence_index, :execution_id, :sweep_value, :gap_count])
+        write_rows(joinpath(run_root, "slice_summary.csv"), summaries,
+            [:sequence_index, :execution_id, :sweep_value, :gap_count,
+             :mu0_localizer_skipped])
         write_rows(joinpath(run_root, "transition_boundaries.csv"), boundary_rows, [:sequence_index, :execution_id, :track_id, :u, :mu])
         write_rows(joinpath(run_root, "onset_brackets.csv"), onset_brackets,
             [:sweep_parameter, :value_lo, :value_hi, :gap_count_lo, :gap_count_hi, :status])

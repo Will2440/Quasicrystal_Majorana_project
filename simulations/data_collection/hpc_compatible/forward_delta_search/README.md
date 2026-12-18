@@ -277,7 +277,10 @@ The search writes to a unique run directory under `runs/` and updates
 
 The focused diagnostic in `local_diagnostics/rho3_size_scaling/` runs only
 `rho=3.0`, using `kappa=2*Delta/N` and the same 33-point logarithmic Delta grid
-from `1e-4` to `0.02` for every N. It skips peak refinement, dense reference
+from `1e-4` to `0.02` for every N. Search scans omit the exact `mu=0` point
+without inserting a synthetic phase label; transition and gap counts therefore
+use only measured nonzero-mu points. The run manifest records this omission.
+It skips peak refinement, dense reference
 scans, and onset bisection; those are not needed for this first-pass tail
 comparison. The lower limit extends one decade below the `Delta=1e-3` target.
 The analyzer fits a continuous two-slope model to the high-Delta flank only.

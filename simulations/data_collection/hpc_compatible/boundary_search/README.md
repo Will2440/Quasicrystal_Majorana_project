@@ -6,6 +6,12 @@ This standalone, experimental program searches phase boundaries in slices of a r
 
 The search coordinate is `u = mu / mu_critical`, where `mu_critical = 2 * ((1 - gamma) * t1 + gamma * t2)` is a bandwidth estimate, not a measured critical point. Tracking, prediction, padding and transition tolerances are in u; the localizer evaluates physical `mu = u * mu_critical`. `u_range` sets the search bounds and may extend above 1. Boundaries outside it cannot be detected.
 
+Search scans omit the exact `u=0` (`mu=0`) point by default and do not insert
+an inferred phase label there. Phase and gap counts are therefore based only
+on measured nonzero-mu points. This setting does not affect explicit
+`evaluate_point` or `evaluate_specloc_point` calls used by standalone
+`mu=0` diagnostics.
+
 The intended gap-appearance directions are increasing rho above 1, decreasing rho below 1 and decreasing Delta. Trivial regions and their boundaries may move in u; a fixed u is not assumed to remain trivial. The current predictor uses damped, capped linear extrapolation from recent motion, not a quadratic-well fit.
 
 Set `sweep_parameter` to `:rho` or `:Delta`. Despite their historical names, `rho_max` and `Delta_max` are the final endpoints, not necessarily numerical maxima. Both endpoints must be finite and positive:
@@ -24,6 +30,7 @@ The default [configuration](config/default_config.jl) returns a `Dict{Symbol,Any
 - `N`, `sweep_parameter`, `sweep_mode`, `t1_fixed`, `t2_fixed`, `Delta`: system size and physics. For rho, `:vary_t2` fixes `t1` and `:vary_t1` fixes `t2`; for Delta, both hoppings are fixed.
 - `rho_start`, `rho_max`, `n_rho_slices`, `rho_spacing_mode`, `rho_log_concentration`, `Delta_start`, `Delta_max`, `n_Delta_slices`, `Delta_spacing_mode`, `Delta_exponential_concentration`, `u_range`: sweep and search grids.
 - `x0_alpha`, `x0_count`, `kappa_mode`, `kappa_fixed`, `kappa_surface_path`, `n_lowest_evals`, `kk_tol`, `kk_maxiter`, `topological_threshold`, `topological_fraction`: localiser sampling, solver and phase classification.
+- `skip_mu0_localizer` (default `true`): omit the exact `u=0` point from baseline, predicted, spectral-seed and fallback scans. Set `false` only when a scan explicitly needs the origin evaluated.
 - `calc_invariant`, `calc_lowest_evals`: calculation switches. Boundary searches require `calc_invariant = true` because phase labels and boundaries depend on it. Set `calc_lowest_evals = false` for invariant-only searches (the supplied default), or `true` for both. Configurations without these keys retain the previous behavior of computing both. Eigenvalues-only point calculations are available through `DynamicPhysics.evaluate_specloc_point` with `calc_invariant=false, calc_lowest_evals=true`, but cannot be used for boundary searches.
 - `storage_mode`: `:compact` writes JLD2 and is the supplied default; `:verbose` retains the CSV tables alongside JLD2 metadata. Custom configurations that omit the key keep the legacy verbose behavior.
 - `u_baseline_points`, `u_refine_points_per_prediction`, `transition_u_tol`, `transition_max_refine_iters`: baseline sampling target, samples per predicted boundary band (0 disables them; otherwise at least 3), and transition refinement in u. Audits, band points and bisection points are additional, so the baseline count is not a hard budget. Array configs may set `u_baseline_scale_factor` to scale the target per sweep slice relative to its start: with fixed rho, it scales up as Delta decreases; with fixed Delta, it scales up as rho increases (and down as rho decreases). A factor of 10 gives 10 times as many points per tenfold parameter change, with a minimum target of 3. Other fixed parameters leave the target unchanged.

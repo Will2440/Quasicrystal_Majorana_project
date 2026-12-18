@@ -95,7 +95,9 @@ end
 function save_run_snapshot(path, metadata, summaries, boundaries, onset_brackets)
     tables = (
         storage_schema_version=STORAGE_SCHEMA_VERSION,
-        slice_summary_table=pack_table(rows_dataframe(summaries, [:sequence_index, :execution_id, :sweep_value, :gap_count])),
+        slice_summary_table=pack_table(rows_dataframe(summaries,
+            [:sequence_index, :execution_id, :sweep_value, :gap_count,
+             :mu0_localizer_skipped])),
         transition_boundaries_table=pack_table(rows_dataframe(boundaries, [:sequence_index, :execution_id, :track_id, :u, :mu])),
         onset_brackets_table=pack_table(rows_dataframe(onset_brackets,
             [:sweep_parameter, :value_lo, :value_hi, :gap_count_lo, :gap_count_hi, :status]),
