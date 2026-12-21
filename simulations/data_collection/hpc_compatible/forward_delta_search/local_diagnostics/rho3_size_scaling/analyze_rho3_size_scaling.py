@@ -70,7 +70,8 @@ def load_size_curve(size_dir):
 
     curve_path = size_dir / "transition_curve.csv"
     if curve_path.exists():
-        rows = list(csv.DictReader(curve_path.open(newline="")))
+        with curve_path.open(newline="") as stream:
+            rows = list(csv.DictReader(stream))
     elif run_root is not None and (run_root / "point_summary.csv").exists():
         with (run_root / "point_summary.csv").open(newline="") as stream:
             rows = [
@@ -89,15 +90,17 @@ def load_size_curve(size_dir):
         return None
 
     run_status = "unknown"
-    if run_root is not None and (run_root / "run_status.txt").exists():
+    manifest_path = size_dir / "size_manifest.csv"
+    if manifest_path.exists():
+        with manifest_path.open(newline="") as stream:
+            manifest = next(csv.DictReader(stream), {})
+            run_status = manifest.get("status", "unknown")
+    if run_status == "unknown" and run_root is not None and (
+            run_root / "run_status.txt").exists():
         for line in (run_root / "run_status.txt").read_text().splitlines():
             if line.startswith("status="):
                 run_status = line.partition("=")[2]
                 break
-    elif (size_dir / "size_manifest.csv").exists():
-        with (size_dir / "size_manifest.csv").open(newline="") as stream:
-            manifest = next(csv.DictReader(stream), {})
-            run_status = manifest.get("status", "unknown")
 
     deltas = np.array(sorted(points), dtype=float)
     counts = np.array([points[delta] for delta in deltas], dtype=int)

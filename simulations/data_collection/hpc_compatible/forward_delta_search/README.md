@@ -275,44 +275,48 @@ The search writes to a unique run directory under `runs/` and updates
 
 ### Rho=3 power-law breakdown versus system size
 
-The focused diagnostic in `local_diagnostics/rho3_size_scaling/` runs only
-`rho=3.0`, using `kappa=2*Delta/N` and the same 33-point logarithmic Delta grid
-from `1e-4` to `0.02` for every N. Search scans omit the exact `mu=0` point
-without inserting a synthetic phase label; transition and gap counts therefore
-use only measured nonzero-mu points. The run manifest records this omission.
-It skips peak refinement, dense reference
-scans, and onset bisection; those are not needed for this first-pass tail
-comparison. The lower limit extends one decade below the `Delta=1e-3` target.
-The analyzer fits a continuous two-slope model to the high-Delta flank only.
-It uses the peak solely to select that flank, not as the reported diagnostic
-or size-selection metric. A break is reported only when a two-slope model
-improves BIC by at least 6; its bracketing Delta samples must both be below
-`1e-3` to qualify. If the bracket straddles the target, the result is marked
-for refinement. A detected break is provisional and should be refined in
-Delta/mu before fixing the final N.
+The full rho=3 size campaign uses `kappa=2*Delta/N` and mirrors the rho≈1
+coarse/refinement strategy: 121 logarithmic Delta frontiers from `1e-5` to
+`1.0`, 15 logarithmic samples around the coarse transition-count peak, then a
+focused peak scan with 209 samples per spectral-seed window. It retains the
+standard nine samples per seed window elsewhere, omits exact `mu=0` without
+adding a synthetic phase, and disables full reference scans and onset
+bisection. Each completed stage updates the combined curve and manifest so a
+later-stage failure does not discard earlier-stage results.
 
-Run the sizes sequentially so the first size satisfying the target can be
-selected without paying for larger runs unnecessarily. Reuse one campaign
-directory for the size ladder:
+The campaign launcher defaults to even sizes `500 750 1000 1250 1500 1750 2000`
+(within `500 <= N <= 2000`); custom even N values in that range can be
+provided. Each size is a separate Slurm job. Its walltime is estimated from
+the slowest measured rho=3 33-frontier run, scaled cubically with N and
+linearly with the coarse frontier count, then multiplied by 1.4 for the
+refinement stages and a 2x safety factor. The estimate is rounded up to
+minutes and clamped to 10 minutes–18 hours. This is a conservative planning
+estimate, not a runtime guarantee; `--time` can override it when submitting an
+individual size.
 
 ```bash
-bash runscripts/submit_rho3_size_sweep.sh 1000 runs/rho3_size_scaling_test
+bash runscripts/submit_rho3_size_campaign.sh
+# Or specify a campaign directory and a custom size ladder:
+bash runscripts/submit_rho3_size_campaign.sh \
+  runs/rho3_size_scaling_full_delta 750 1000 1250 1500 1750
 python3 local_diagnostics/rho3_size_scaling/analyze_rho3_size_scaling.py \
-  runs/rho3_size_scaling_test
-# If the break is not below 1e-3, submit the next size and analyze again:
-bash runscripts/submit_rho3_size_sweep.sh 2000 runs/rho3_size_scaling_test
-python3 local_diagnostics/rho3_size_scaling/analyze_rho3_size_scaling.py \
-  runs/rho3_size_scaling_test
+  runs/rho3_size_scaling_full_delta
 ```
 
-Repeat with N=2000, 3000, and larger only if needed. The submitter defaults to
-12 CPUs, 64 GB, and an 18-hour limit; a permitted override can be passed after
-the campaign path, for example `--time=36:00:00`. The campaign contains
+The single-size submitter remains available for an individual run:
+
+```bash
+bash runscripts/submit_rho3_size_sweep.sh 1500 \
+  runs/rho3_size_scaling_full_delta --time=06:00:00
+```
+
+Jobs request 12 CPUs and 64 GB by default. The campaign contains
 `N<system-size>/transition_curve.csv`, a combined
-`powerlaw_breakdown_summary.csv`, and `rho3_powerlaw_breakdown.png`. If Slurm
-ends a task at its time limit, the search preserves completed Delta frontiers
-and the analyzer marks the curve incomplete rather than treating it as a
-resolved breakdown.
+`powerlaw_breakdown_summary.csv`, and `rho3_powerlaw_breakdown.png`. A break
+is reported only when a continuous two-slope model improves BIC by at least 6;
+both bracketing Delta samples must be below `1e-3` to qualify. A bracket
+straddling the target is marked for refinement. A detected break is
+provisional and should be checked in Delta/mu before selecting the final N.
 
 The previous N=3000 logs at rho=1.0–1.1 show ETA-based estimates of roughly
 42–66 hours for the 121-frontier coarse sweep alone; the N=4000 logs reached

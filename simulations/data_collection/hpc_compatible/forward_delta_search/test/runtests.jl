@@ -70,36 +70,65 @@ end
 
 @testset "Rho=3 size output manifest" begin
     mktempdir() do directory
-        run_root = joinpath(directory, "run")
-        mkpath(run_root)
-        CSV.write(joinpath(run_root, "point_summary.csv"), DataFrame(
-            scan_role=["targeted", "reference", "targeted"],
-            Delta=[0.02, 0.01, 0.03],
-            n_transitions=[2, 1, 3],
-        ))
-        result = (
-            run_root=run_root,
-            status="completed",
-            total_points=12,
-            wall_seconds=4.5,
-        )
-        settings = Dict{Symbol,Any}(
-            :delta_min => 0.01,
-            :delta_max => 0.03,
-            :delta_count => 3,
-            :skip_mu0_localizer => true,
-            :seed_points_per_window => 5,
-        )
+        settings = Rho3SizeTaskTest.rho3_size_scaling_config(1500)
+        @test settings[:delta_min] == 1e-5
+        @test settings[:delta_max] == 1.0
+        @test settings[:delta_count] == 121
+        @test settings[:delta_refinement_count] == 15
+        @test settings[:high_mu_seed_points] == 209
+        estimates = [Rho3SizeTaskTest.rho3_size_walltime_minutes(N, settings)
+            for N in (750, 1000, 1250, 1500, 1750)]
+        @test issorted(estimates)
+        @test all(10 .<= estimates .<= 18 * 60)
+        @test Rho3SizeTaskTest.rho3_size_walltime_minutes(3000, settings) ==
+            18 * 60
 
-        Rho3SizeTaskTest.write_size_outputs(directory, result, 1500, settings)
+        make_stage(name, subdir, deltas, counts, total_points, wall_seconds;
+            lower=nothing, upper=nothing, override_delta=nothing) = begin
+            run_root = joinpath(directory, subdir)
+            mkpath(run_root)
+            CSV.write(joinpath(run_root, "point_summary.csv"), DataFrame(
+                scan_role=fill("targeted", length(deltas)),
+                Delta=deltas,
+                n_transitions=counts,
+            ))
+            (
+                name=name,
+                result=(
+                    run_root=run_root,
+                    total_points=total_points,
+                    wall_seconds=wall_seconds,
+                ),
+                lower=lower,
+                upper=upper,
+                override_delta=override_delta,
+            )
+        end
+        stages = [
+            make_stage("coarse", "coarse",
+                [0.01, 0.02, 0.03], [2, 3, 3], 12, 4.5),
+            make_stage("delta_refinement", "delta_refinement",
+                [0.015, 0.02, 0.025], [4, 5, 4], 20, 6.0;
+                lower=0.01, upper=0.03),
+            make_stage("high_mu_refinement", "high_mu",
+                [0.02, 0.020000000001], [7, 8], 30, 8.0;
+                override_delta=0.02),
+        ]
+
+        Rho3SizeTaskTest.write_size_outputs(directory, stages, 1500, settings;
+            status="running")
 
         curve = CSV.read(joinpath(directory, "transition_curve.csv"), DataFrame)
-        @test curve.Delta == [0.02, 0.03]
-        @test curve.transitions == [2, 3]
+        @test curve.Delta == [0.01, 0.015, 0.02, 0.025, 0.03]
+        @test curve.transitions == [2, 4, 8, 4, 3]
         manifest = CSV.read(joinpath(directory, "size_manifest.csv"), DataFrame)
         @test only(manifest.mu0_localizer_skipped)
-        @test only(manifest.targeted_frontiers) == 2
-        @test only(manifest.total_localizer_points) == 12
+        @test only(manifest.status) == "running"
+        @test only(manifest.coarse_frontiers) == 121
+        @test only(manifest.refinement_frontiers) == 15
+        @test only(manifest.high_mu_frontiers) == 2
+        @test only(manifest.targeted_frontiers) == 5
+        @test only(manifest.total_localizer_points) == 62
     end
 end
 

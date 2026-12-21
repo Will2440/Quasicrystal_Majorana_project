@@ -43,20 +43,41 @@ if ! type module >/dev/null 2>&1; then
     exit 1
 fi
 module load languages/julia/1.10.3
-FDS_SYSTEM_SIZE="$N" julia --startup-file=no --history-file=no \
+CONFIG_VALUES="$(FDS_SYSTEM_SIZE="$N" julia --startup-file=no --history-file=no \
     --project="$BOUNDARY_DIR" -e '
-        cfg = include(ARGS[1])
-        settings = rho3_size_scaling_config(parse(Int, ENV["FDS_SYSTEM_SIZE"]))
+        include(ARGS[1])
+        N = parse(Int, ENV["FDS_SYSTEM_SIZE"])
+        settings = rho3_size_scaling_config(N)
         settings[:rho] == 3.0 || error("Unexpected rho")
-        println(settings[:delta_count])
-    ' "$CONFIG" >/dev/null
+        println("$(settings[:delta_count]) $(rho3_size_walltime_minutes(N, settings))")
+    ' "$CONFIG")"
+read -r DELTA_COUNT WALLTIME_MINUTES <<< "$CONFIG_VALUES"
+[[ "$DELTA_COUNT" =~ ^[1-9][0-9]*$ &&
+   "$WALLTIME_MINUTES" =~ ^[1-9][0-9]*$ ]] || {
+    echo "Could not determine rho=3 campaign settings for N=$N." >&2
+    exit 1
+}
 julia --project="$BOUNDARY_DIR" "$BOUNDARY_DIR/setup_env.jl"
+
+SBATCH_ARGS=("$@")
+TIME_OVERRIDE=false
+for option in "${SBATCH_ARGS[@]}"; do
+    case "$option" in
+        --time|--time=*) TIME_OVERRIDE=true ;;
+    esac
+done
+if [[ "$TIME_OVERRIDE" == false ]]; then
+    HOURS=$((WALLTIME_MINUTES / 60))
+    MINUTES=$((WALLTIME_MINUTES % 60))
+    SBATCH_ARGS+=("--time=$(printf '%02d:%02d:00' "$HOURS" "$MINUTES")")
+fi
 
 JOB_ID="$(sbatch --parsable \
     --export="ALL,FDS_FORWARD_DIR=$FORWARD_DIR,FDS_CAMPAIGN_ROOT=$CAMPAIGN_ROOT,FDS_SYSTEM_SIZE=$N" \
     --output="$CAMPAIGN_ROOT/logs/rho3_N${N}_%j.out" \
     --error="$CAMPAIGN_ROOT/logs/rho3_N${N}_%j.err" \
-    "$@" "$SBATCH_SCRIPT")"
+    "${SBATCH_ARGS[@]}" "$SBATCH_SCRIPT")"
 JOB_ID="${JOB_ID%%;*}"
-printf 'Submitted rho=3 size diagnostic: N=%s job=%s\n' "$N" "$JOB_ID"
+printf 'Submitted rho=3 size diagnostic: N=%s job=%s delta_frontiers=%s time_limit=%s min\n' \
+    "$N" "$JOB_ID" "$DELTA_COUNT" "$WALLTIME_MINUTES"
 printf 'Campaign output: %s\n' "$CAMPAIGN_ROOT"

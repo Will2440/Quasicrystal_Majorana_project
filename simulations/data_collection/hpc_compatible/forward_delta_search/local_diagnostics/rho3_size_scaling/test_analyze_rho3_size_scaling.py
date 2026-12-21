@@ -2,7 +2,7 @@ import unittest
 
 import numpy as np
 
-from analyze_rho3_size_scaling import fit_power_law_break
+from analyze_rho3_size_scaling import fit_power_law_break, load_size_curve
 
 
 class PowerLawBreakTests(unittest.TestCase):
@@ -31,6 +31,26 @@ class PowerLawBreakTests(unittest.TestCase):
 
         self.assertTrue(
             result is None or result["bic_improvement"] < 6.0)
+
+    def test_campaign_manifest_marks_incomplete_multistage_run(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        with TemporaryDirectory() as temporary:
+            size_dir = Path(temporary) / "N1000"
+            run_root = size_dir / "runs" / "coarse"
+            run_root.mkdir(parents=True)
+            (size_dir / "transition_curve.csv").write_text(
+                "N,rho,Delta,kappa,transitions\n"
+                "1000,3.0,0.01,0.00002,4\n")
+            (size_dir / "latest_run_root.txt").write_text(str(run_root))
+            (size_dir / "size_manifest.csv").write_text(
+                "N,status\n1000,running\n")
+            (run_root / "run_status.txt").write_text("status=completed\n")
+
+            _, _, status = load_size_curve(size_dir)
+
+            self.assertEqual(status, "running")
 
 
 if __name__ == "__main__":
