@@ -326,6 +326,40 @@ new 33-frontier sweep is substantially smaller, but N=3000 may still approach
 the default 18-hour limit, and the available N=4000 logs do not support a
 reliable standalone runtime estimate.
 
+### Dense rho=3 peak references for completed sizes
+
+`local_diagnostics/rho3_size_scaling/run_dense_peak_reference.jl` validates
+the current peak for each completed N=500, 750, 1000, and 1250 run. It reads
+the existing curve, brackets the observed maximum by its neighboring sampled
+Delta values, and scans that interval with Delta spacing no larger than
+`1e-5`. At every Delta, it runs both the ordinary seeded scan and an unseeded
+full-mu reference with maximum physical-mu spacing `5e-5`; the reference
+transition count is used to report the refined maximum. Exact `mu=0` remains
+skipped and kappa remains `2*Delta/N`.
+
+Submit one independent compute job per completed size:
+
+```bash
+bash runscripts/submit_rho3_dense_peak_campaign.sh
+# Or select sizes or an alternate campaign directory:
+bash runscripts/submit_rho3_dense_peak_campaign.sh \
+  runs/rho3_size_scaling_full_delta 500 750 1000 1250
+# Override the default 18-hour job limit for an individual size if needed:
+bash runscripts/submit_rho3_dense_peak_reference.sh \
+  1250 runs/rho3_size_scaling_full_delta --time=36:00:00
+```
+
+Each job requests 12 CPUs and 64 GB on the compute partition by default. The
+submitter prints a per-size estimate of Delta frontiers, reference points,
+total localizer evaluations, and walltime before submitting. Its default
+walltime uses the completed size run's measured evaluation rate with a 1.5x
+safety factor; `--time` can override it, subject to the partition/account
+limit. Per-size outputs are written under
+`N<system-size>/dense_peak_reference/`, including the full run directory, a
+reference-count curve, and a summary with the maximum count and its Delta
+interval. This is a grid-validated maximum to the stated Delta/mu resolution,
+not a guarantee against features narrower than either resolution.
+
 ### Sparse-LDLT fallback tracking trial
 
 `local_diagnostics/fallback_tracking_trial/` profiles the sparse inertia

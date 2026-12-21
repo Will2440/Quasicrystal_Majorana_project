@@ -11,6 +11,35 @@ include(joinpath(@__DIR__, "..", "local_diagnostics", "rho3_size_scaling",
     "run_rho3_size_task.jl"))
 end
 
+module Rho3DensePeakReferenceTest
+include(joinpath(@__DIR__, "..", "local_diagnostics", "rho3_size_scaling",
+    "run_dense_peak_reference.jl"))
+end
+
+const DensePeakReference = Rho3DensePeakReferenceTest.Rho3DensePeakReference
+
+@testset "Dense rho=3 peak reference refinement grid" begin
+    curve = DataFrame(
+        N=fill(500, 5),
+        rho=fill(3.0, 5),
+        Delta=[0.02, 0.03, 0.04, 0.05, 0.06],
+        transitions=[12, 15, 15, 14, 11],
+    )
+    bracket = DensePeakReference.peak_bracket(curve, 500)
+    @test bracket.lower == 0.02
+    @test bracket.upper == 0.05
+    @test bracket.peak_count == 15
+    @test bracket.peak_delta_min == 0.03
+    @test bracket.peak_delta_max == 0.04
+
+    grid = DensePeakReference.delta_refinement_grid(0.02, 0.020025, 1e-5)
+    @test first(grid) == 0.02
+    @test last(grid) == 0.020025
+    @test maximum(diff(grid)) <= 1e-5
+    @test_throws ArgumentError DensePeakReference.delta_refinement_grid(
+        0.02, 0.01, 1e-5)
+end
+
 @testset "Forward-Delta scheduling and spectral candidate windows" begin
     cfg = Dict{Symbol,Any}(
         :rho => 1.5,

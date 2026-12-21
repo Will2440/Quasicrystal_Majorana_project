@@ -215,11 +215,15 @@ def main():
         np.linspace(0.08, 0.92, len(curves)))
     figure, (count_axis, exponent_axis) = plt.subplots(
         2, 1, figsize=(10, 8), sharex=True)
-    for color, (N, deltas, counts, result) in zip(colors, curves):
+    for index, (color, (N, deltas, counts, result)) in enumerate(
+            zip(colors, curves)):
         positive = counts > 0
         count_axis.plot(
             deltas[positive], counts[positive], marker="o",
             markersize=3, linewidth=1.4, color=color, label=f"N={N}")
+        count_axis.axhline(
+            N, color=color, linestyle="--", linewidth=1.0, alpha=0.75,
+            label="Expected transition count (=N)" if index == 0 else None)
         tail_deltas = result["_tail_deltas"]
         tail_counts = result["_tail_counts"]
         if len(tail_deltas) >= 2:
@@ -245,7 +249,7 @@ def main():
     count_axis.set_yscale("log")
     count_axis.set_ylabel("Detected transitions")
     count_axis.set_title("ρ=3 high-Δ flank: transition growth and power-law break")
-    count_axis.legend()
+    count_axis.legend(loc="upper right")
     exponent_axis.set_ylabel(r"Local exponent $-d\log C/d\log\Delta$")
     exponent_axis.set_xlabel("Pairing Δ")
     figure.tight_layout()
