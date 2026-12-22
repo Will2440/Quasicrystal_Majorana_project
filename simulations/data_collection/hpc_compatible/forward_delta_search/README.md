@@ -360,6 +360,41 @@ reference-count curve, and a summary with the maximum count and its Delta
 interval. This is a grid-validated maximum to the stated Delta/mu resolution,
 not a guarantee against features narrower than either resolution.
 
+### N=1250/1500 Delta and full-mu peak stress test
+
+This two-phase diagnostic checks whether the low N=1250/1500 peak counts came
+from coarse Delta sampling, targeted-mu omissions, or both. It writes to a new
+campaign directory and does not alter the original size-scaling campaign.
+Both sizes use the existing `kappa=2*Delta/N`, skip exact `mu=0`, and retain
+the standard nine spectral-seed points per window during targeted scans.
+
+Step 1 scans four overlapping-at-boundaries Delta bands with 824 targeted
+frontiers per size: `0.001–0.008` at maximum spacing `2.5e-5`,
+`0.008–0.012`, `0.012–0.022`, and `0.022–0.035` at maximum spacing `5e-5`.
+It reports every sampled count and selects up to five local peak plateaus in
+each band. Step 2 scans the peak neighborhoods and flanks with Delta spacing
+no larger than `1e-5`, using an unseeded full-mu reference at maximum physical
+mu spacing `2.5e-5`. It automatically repeats the global peak and any
+candidate with count or transition-location mismatches at `1.25e-5`.
+
+Submit Step 1, then wait for both N jobs to finish before submitting Step 2:
+
+```bash
+bash runscripts/submit_rho3_peak_scaling_stress.sh step1
+# Save the campaign path printed by Step 1. After both jobs complete:
+bash runscripts/submit_rho3_peak_scaling_stress.sh step2 \
+  runs/rho3_peak_scaling_stress_YYYY-MM-DD_HH-MM-SS
+```
+
+Each phase submits two independent compute jobs (N=1250 and 1500), each
+requesting 12 CPUs, 64 GB, and a generous 36-hour walltime by default. A
+`--time=...` argument can override the default subject to the cluster limit.
+The Step 1 curve and selected candidates are written under
+`N<system-size>/step1_fine_delta/`; Step 2's plan, reference curves, summary,
+and per-run outputs are under `N<system-size>/step2_full_mu_reference/`.
+Inspect the Step 1 manifests before launching Step 2; the latter refuses to
+run unless Step 1 completed for that size.
+
 ### Sparse-LDLT fallback tracking trial
 
 `local_diagnostics/fallback_tracking_trial/` profiles the sparse inertia

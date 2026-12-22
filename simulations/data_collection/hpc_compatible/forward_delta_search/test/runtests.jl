@@ -16,7 +16,68 @@ include(joinpath(@__DIR__, "..", "local_diagnostics", "rho3_size_scaling",
     "run_dense_peak_reference.jl"))
 end
 
+module Rho3PeakScalingStressTest
+include(joinpath(@__DIR__, "..", "local_diagnostics", "rho3_size_scaling",
+    "run_rho3_peak_scaling_stress.jl"))
+end
+
 const DensePeakReference = Rho3DensePeakReferenceTest.Rho3DensePeakReference
+const PeakStress = Rho3PeakScalingStressTest.Rho3PeakScalingStress
+const PeakStressSupport = PeakStress.Rho3PeakStressSupport
+
+@testset "rho=3 peak stress Delta grid and reference candidates" begin
+    @test PeakStressSupport.delta_frontier_count(
+        0.001, 0.008, 2.5e-5) == 281
+    @test PeakStressSupport.delta_frontier_count(
+        0.012, 0.022, 5e-5) == 201
+    @test_throws ArgumentError PeakStressSupport.delta_frontier_count(
+        0.02, 0.01, 1e-5)
+
+    deltas = collect(range(0.001, 0.0012; length=9))
+    curve = DataFrame(
+        N=fill(1250, 9),
+        band=fill("low_delta", 9),
+        Delta=deltas,
+        transitions=[0, 2, 5, 5, 5, 2, 1, 7, 0],
+    )
+    candidates = PeakStressSupport.peak_candidates(curve)
+    @test nrow(candidates) == 2
+    @test candidates.peak_count == [7, 5]
+    @test candidates.peak_delta[1] == deltas[8]
+    @test candidates.delta_min[1] == deltas[7]
+    @test candidates.delta_max[1] == deltas[9]
+    @test candidates.peak_delta[2] == deltas[4]
+    @test all(candidates.N .== 1250)
+    @test all(candidates.is_global_peak .== [true, false])
+
+    plan = PeakStressSupport.reference_plan(curve)
+    @test all(plan.delta_frontiers .>= 2)
+    @test all(plan.initial_mu_spacing .== 2.5e-5)
+    @test all(plan.confirm_mu_spacing .== 1.25e-5)
+
+    mktempdir() do directory
+        cfg = PeakStressSupport.stress_config(
+            1250, directory, joinpath(directory, "reference"),
+            "stress_config_test", 0.001, 0.0011, 3;
+            reference_stride=1, mu_spacing=2.5e-5)
+        @test cfg[:kappa_mode] == :two_delta_over_N
+        @test cfg[:skip_mu0_localizer]
+        @test cfg[:reference_stride] == 1
+        @test cfg[:reference_mu_spacing_max] == 2.5e-5
+
+        size_root = joinpath(directory, "N1250", "step1_fine_delta")
+        mkpath(size_root)
+        CSV.write(joinpath(size_root, "fine_delta_manifest.csv"),
+            DataFrame(N=[1250], status=["completed"]))
+        CSV.write(joinpath(size_root, "fine_delta_curve.csv"), curve)
+        output = PeakStress.run_step2(1250, directory; plan_only=true)
+        @test output == joinpath(directory, "N1250", "step2_full_mu_reference",
+            "peak_reference_plan.csv")
+        reference_plan = CSV.read(output, DataFrame)
+        @test nrow(reference_plan) == 2
+        @test all(reference_plan.delta_frontiers .> 1)
+    end
+end
 
 @testset "Dense rho=3 peak reference refinement grid" begin
     curve = DataFrame(
