@@ -481,3 +481,97 @@ julia +1.10.3 --threads=2 \
   --project=../boundary_search test/runtests.jl
 python3 -m py_compile analysis/summarize_run.py
 ```
+# Holiday N=10,000 gold/silver campaign
+
+This is an experimental, unattended comparison, **not a guarantee of complete
+or converged gap counts**. It submits 12 arrays: gold/silver sequences,
+dense/predictive scans, and fixed/`2Delta/N`/mu=0-proxy kappa. Each array has
+41 independent tasks, rho=1.00:0.05:3.00; there are 492 tasks in total.
+
+Each task scans 121 logarithmic Delta values from 0.001 to 1.0, visiting the
+endpoints and then progressively filling the range so partial runs cover it
+broadly. Both scan types use a full positive-mu baseline with maximum spacing
+2.5e-5 over `u=mu/mu_critical` in [0,1.2]. Predictive scans additionally
+evaluate nine points around each Delta=0 spectral candidate, using the existing
+window rule `max(2Delta, 1e-5)`; they are therefore more expensive, not a
+replacement for the unseeded baseline. Both use three localizer centers and
+the existing policy of skipping exactly mu=0, so each mu evaluation normally
+requires three localizer signatures. They store both the number of detected
+transition boundaries and the count of bounded trivial gaps.
+
+Fixed kappa is 1e-4. The Delta policy is `2Delta/N`. The mu=0 policy computes
+the N=10,000, sequence-specific BdG energies at every requested rho and Delta
+and uses `2*positive_2/N`, substituting `positive_3` if `positive_2 < 1e-10`,
+matching the existing surface loader's proxy rule. A chiral transformation
+reduces this calculation to two tridiagonal eigenproblems. This is a
+**finite-size proxy**, not a proved lower bound throughout mu-space; likewise
+the fixed 1e-4 value is not guaranteed valid everywhere.
+
+Every task requests 24 CPUs, 128 GiB and 14 days on the compute partition,
+using 12 Julia evaluation workers and two BLAS threads. This is an unbenchmarked
+compromise: sparse LDLT is normally dominant, but dense fallbacks require
+substantial memory and can be very slow. Prior N=3,000 jobs estimated tens of
+hours with 13,561 samples per frontier; this scan requires roughly 96,000 to
+215,000 baseline samples per frontier, plus refinement, at N=10,000. Individual
+frontiers and tasks may time out or fail; completing by January 5 is unlikely
+to be assured. Across all 12 variants the planned baselines alone require at
+least 17 billion localizer signatures, before predictive seeds or transition
+refinement. All 492 primary tasks running simultaneously would request
+11,808 CPUs and 61.5 TiB of memory, more than the stated partition totals;
+queueing may be substantial. Confirm that
+the cluster scheduler, compute nodes and shared filesystem remain available
+during the login-node closure before submitting.
+
+The task writes a small provenance record, one summary and one boundary table
+per completed frontier, plus a `.done` marker written last; raw per-mu samples
+and matrices are not saved. A 512 MiB CSV limit per task bounds these outputs
+to approximately 246 GiB across all tasks, excluding temporary files, logs,
+filesystem overhead and other jobs. Exceeding the limit is an explicit task
+failure. Transition brackets, convergence flags, first/last sampled phase
+labels, and mu=0 proxy energies are retained, but discarded individual samples
+cannot be recovered for later audits. The run is checkpointed **only between
+complete frontiers**, not within a frontier. A Slurm requeue of the same task
+resumes completed frontiers after
+checking the stored configuration, grid, sequence and code fingerprints. Each
+primary array has one automatic `afterany` retry array; it starts only after
+all tasks in its primary array finish, including failures and timeouts. Its
+successful tasks exit after checking their completed outputs. A failed
+frontier is restarted from the beginning, and there is no further automatic
+retry. These dependent arrays may not start until after January 5. Do not edit
+the campaign code, project/manifest or sequences while it runs. If stopping a
+campaign manually, cancel both job IDs for each variant: `afterany` also
+releases the retry when its primary array is cancelled.
+
+From `forward_delta_search/` on the cluster, first copy all changed files,
+including `../boundary_search/master.jl`, to the shared filesystem. Verify the
+Julia environment and inputs without submitting jobs:
+
+```bash
+module load languages/julia/1.10.3
+JULIA_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 julia --project=../boundary_search \
+  holiday_campaign.jl --preflight
+```
+
+Preflight checks both N=10,000 sequences, configurations and a few mu=0 proxy
+points. It does **not** benchmark a full-size localizer or validate all grid
+points. Then submit once:
+
+```bash
+bash runscripts/submit_holiday_campaign.sh
+```
+
+The printed campaign directory contains `submitted.tsv` (two array job IDs per
+variant), `logs/`, and `gold|silver/dense|predictive/fixed|delta|mu0/rho_XX/`.
+If submission fails partway, already-submitted arrays continue; consult
+`submitted.tsv` rather than rerunning the whole launcher blindly. Check the
+queue using `squeue -u "$USER"`. On return, aggregate only completed frontier
+summaries without copying the larger boundary files:
+
+```bash
+python3 analysis/collect_holiday_campaign.py runs/holiday_N10000_YYYY-MM-DD_HH-MM-SS
+```
+
+Finite mu spacing can miss pairs of boundaries within one sampling interval,
+and skipping mu=0 can affect the central-region interpretation. The predictive
+and unseeded counts should be compared rather than assumed correct, and
+unconverged boundary flags, solver warnings and incomplete tasks inspected.

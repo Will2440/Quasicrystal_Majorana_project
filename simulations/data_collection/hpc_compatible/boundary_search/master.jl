@@ -61,6 +61,8 @@ function validate_config(cfg::Dict{Symbol,Any})
     end
     get(cfg, :skip_mu0_localizer, true) isa Bool ||
         error("skip_mu0_localizer must be boolean")
+    get(cfg, :save_point_data, true) isa Bool ||
+        error("save_point_data must be boolean")
     get(cfg, :calc_invariant, true) || error("Boundary search requires calc_invariant=true to classify phases")
     bounds = Float64.(cfg[:u_range])
     length(bounds) == 2 && all(isfinite, bounds) && bounds[1] < bounds[2] || error("u_range must have finite increasing bounds")
@@ -214,7 +216,7 @@ function scan_slice(value, execution_id, cfg, ctx, predictions, exclusions, tota
                     storage_total, stop_files, run_root; kind="frontier", progress_context="",
                     spectral_seed_points=Float64[])
     directory = joinpath(run_root, "slices", @sprintf("slice_%04d", execution_id))
-    mkpath(directory)
+    get(cfg, :save_point_data, true) && mkpath(directory)
     params = SliceSweep.physical_parameters(value, cfg, ctx.gamma, ctx.fixed_mu_critical)
     isfinite(params.mu_critical) && params.mu_critical > 0 || error("mu_critical must be finite and positive")
     baseline_target = cfg[:u_baseline_points]
@@ -414,6 +416,8 @@ function scan_slice(value, execution_id, cfg, ctx, predictions, exclusions, tota
             kappa_values=join(SliceSweep.kappas_for_parameters(cfg, params.rho, params.Delta,
                 params.t1; surface=ctx.kappa_surface), ";"),
             gap_count=gap_count, transitions=transitions, n_points=length(observations),
+            first_sample_mu=first(ordered).mu, first_sample_phase=first(ordered).phase_label,
+            last_sample_mu=last(ordered).mu, last_sample_phase=last(ordered).phase_label,
             n_baseline=length(plan.points), n_predictions=length(predictions),
             n_spectral_seed_points=count(row -> row.stage == "spectral_seed", observations),
             n_exclusions=length(active_exclusions), fallback=fallback, elapsed_seconds=time()-started)
@@ -421,8 +425,10 @@ function scan_slice(value, execution_id, cfg, ctx, predictions, exclusions, tota
             (mu0_localizer_skipped=skip_mu0_localizer,))
     finally
         storage_started = time()
-        save_slice_data(directory, get(cfg, :storage_mode, :verbose),
-            get(cfg, :calc_lowest_evals, true), observations, prediction_rows, exclusion_rows, fallback)
+        if get(cfg, :save_point_data, true)
+            save_slice_data(directory, get(cfg, :storage_mode, :verbose),
+                get(cfg, :calc_lowest_evals, true), observations, prediction_rows, exclusion_rows, fallback)
+        end
         storage_seconds = time() - storage_started
         storage_total[] += storage_seconds
     end
